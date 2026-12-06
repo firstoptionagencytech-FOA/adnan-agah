@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Studio Console — Adnan Aga</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#192B26">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23192B26'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='28' fill='%23DCE7A4'%3EAA%3C/text%3E%3C/svg%3E">
+  <link rel="preload" href="assets/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="admin.css">
+  <script type="module" src="admin.js"></script>
+</head>
+<body>
+  <!-- Auth Gate -->
+  <section class="auth-screen" id="authSection">
+    <div class="auth-shell">
+      <div class="auth-brand-panel">
+        <div class="auth-badge-row">
+          <span class="adm-badge">AA</span>
+          <span class="auth-brand-name">ADNAN <strong>AGA</strong></span>
+        </div>
+        <h1 class="auth-hero-title">Brand Studio Operations &amp; Booking Console.</h1>
+        <p class="auth-hero-sub">Manage client brand assessments, global timezone consultation slots, CRM pipeline, and calendar locks from one workspace.</p>
+        <div class="auth-feature-list">
+          <span>&#10003; Real-time Firebase slot synchronization</span>
+          <span>&#10003; Global timezone auto-conversion</span>
+          <span>&#10003; Full survey answers &amp; CRM notes</span>
+        </div>
+      </div>
+
+      <div class="auth-form-panel">
+        <p class="auth-kicker">Authorized Access Only</p>
+        <h2 class="auth-form-title">Sign in to your console</h2>
+        <p class="auth-form-sub">Protected by Firebase Auth and UID-locked database rules.</p>
+
+        <form id="loginForm" class="adm-form" novalidate>
+          <div class="adm-field">
+            <label for="adminEmail">Admin email</label>
+            <input id="adminEmail" type="email" autocomplete="username" required placeholder="adnan@agaadnan.com">
+          </div>
+
+          <div class="adm-field">
+            <label for="adminPass">Password</label>
+            <input id="adminPass" type="password" autocomplete="current-password" required placeholder="Enter password">
+          </div>
+
+          <p class="adm-error" id="authError" aria-live="polite"></p>
+
+          <button type="submit" class="adm-btn adm-btn-primary adm-btn-full" id="loginBtn">
+            <span>Sign In to Workspace</span>
+            <span aria-hidden="true">&rarr;</span>
+          </button>
+        </form>
+
+        <a class="auth-back-link" href="index.html">&larr; Return to landing page</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Authenticated SaaS Workspace -->
+  <div class="saas-shell" id="dashboardSection" hidden>
+    <!-- Mobile Sidebar Backdrop -->
+    <div class="sidebar-scrim" id="sidebarScrim" hidden></div>
+
+    <!-- Left Forest Navigation Sidebar -->
+    <aside class="adm-sidebar" id="admSidebar" aria-label="Console workspaces">
+      <div class="sb-top">
+        <div class="sb-brand">
+          <span class="adm-badge sb-badge">AA</span>
+          <div>
+            <p class="sb-brand-name">ADNAN <strong>AGA</strong></p>
+            <p class="sb-brand-role">Studio Admin</p>
+          </div>
+        </div>
+        <button type="button" class="sb-close-mobile" id="closeSidebarBtn" aria-label="Close sidebar">&times;</button>
+      </div>
+
+      <nav class="sb-nav">
+        <button type="button" class="sb-nav-item is-active" data-view="overview">
+          <span class="sb-ico" aria-hidden="true">&#9638;</span>
+          <span>Overview &amp; Funnel</span>
+        </button>
+        <button type="button" class="sb-nav-item" data-view="calendar">
+          <span class="sb-ico" aria-hidden="true">&#128197;</span>
+          <span>Meetings Calendar</span>
+          <span class="sb-count-pill" id="navCalCount">0</span>
+        </button>
+        <button type="button" class="sb-nav-item" data-view="crm">
+          <span class="sb-ico" aria-hidden="true">&#9776;</span>
+          <span>Bookings &amp; CRM</span>
+          <span class="sb-count-pill" id="navCrmCount">0</span>
+        </button>
+        <button type="button" class="sb-nav-item" data-view="schedule">
+          <span class="sb-ico" aria-hidden="true">&#9716;</span>
+          <span>Edit Timings</span>
+        </button>
+        <button type="button" class="sb-nav-item" data-view="insights">
+          <span class="sb-ico" aria-hidden="true">&#9673;</span>
+          <span>Survey Answers</span>
+        </button>
+      </nav>
+
+      <div class="sb-foot">
+        <div class="sb-live-card">
+          <span class="sb-live-dot" aria-hidden="true"></span>
+          <div>
+            <p class="sb-live-title">Realtime Sync Active</p>
+            <p class="sb-live-sub" id="sbTzLabel">Base: Asia/Kolkata</p>
+          </div>
+        </div>
+
+        <button type="button" class="sb-util-btn" id="copySiteLinkBtn">Copy Site Booking Link</button>
+        <a class="sb-util-btn" href="index.html" target="_blank" rel="noopener">Open Live Landing Page &rarr;</a>
+        <button type="button" class="sb-util-btn sb-signout" id="signOutBtn">Sign Out</button>
+      </div>
+    </aside>
+
+    <!-- Main Right Workspace -->
+    <div class="adm-workspace">
+      <header class="adm-topbar">
+        <div class="topbar-left">
+          <button type="button" class="topbar-menu-btn" id="openSidebarBtn" aria-label="Open menu">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <path d="M4 7h16M4 12h16M4 17h16"/>
+            </svg>
+          </button>
+          <div>
+            <h1 class="topbar-title" id="viewTitle">Overview &amp; Funnel</h1>
+            <p class="topbar-sub" id="viewSub">Live pipeline performance, bookings, and consultation metrics.</p>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <input id="globalSearchInput" class="topbar-search" type="search" placeholder="Search leads, company, email...">
+          <button type="button" class="adm-btn adm-btn-outline" id="exportCsvBtn">Export CSV</button>
+          <button type="button" class="adm-btn adm-btn-accent" data-jump-view="schedule">Edit Timings</button>
+        </div>
+      </header>
+
+      <div class="adm-content">
+        <!-- VIEW 1: OVERVIEW & FUNNEL -->
+        <section class="adm-view" data-view-panel="overview">
+          <div class="kpi-grid">
+            <article class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Total Forms Filled</span>
+                <span class="kpi-tag">All-Time</span>
+              </div>
+              <p class="kpi-val" id="kpiTotal">0</p>
+              <p class="kpi-foot" id="kpiWebsiteRate">0% shared website / social</p>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Active Booked Calls</span>
+                <span class="kpi-tag kpi-tag-accent">Upcoming</span>
+              </div>
+              <p class="kpi-val" id="kpiBooked">0</p>
+              <p class="kpi-foot" id="kpiConfirmedSub">0 marked confirmed</p>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Completed Consultations</span>
+                <span class="kpi-tag">Done</span>
+              </div>
+              <p class="kpi-val" id="kpiCompleted">0</p>
+              <p class="kpi-foot" id="kpiCancelledSub">0 cancelled</p>
+            </article>
+
+            <article class="kpi-card kpi-card-dark">
+              <div class="kpi-top">
+                <span class="kpi-label">Locked Calendar Slots</span>
+                <span class="kpi-tag kpi-tag-forest">Live Lock</span>
+              </div>
+              <p class="kpi-val" id="kpiSlots">0</p>
+              <p class="kpi-foot" id="kpiBaseTzFoot">Base: Asia/Kolkata</p>
+            </article>
+          </div>
+
+          <div class="overview-split">
+            <article class="panel-card">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Consultation Funnel &amp; Pipeline</h2>
+                  <p class="panel-sub">Real-time distribution from initial booking to completion.</p>
+                </div>
+                <button type="button" class="link-action" data-jump-view="crm">Open full table &rarr;</button>
+              </div>
+              <div id="pipelineFunnel" class="funnel-bars"></div>
+            </article>
+
+            <article class="panel-card">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Peak Consultation Hours</h2>
+                  <p class="panel-sub">Most requested slots converted into your home timezone.</p>
+                </div>
+              </div>
+              <div id="overviewSlotChart" class="funnel-bars"></div>
+            </article>
+          </div>
+
+          <article class="panel-card">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Recent Bookings &amp; Next Calls</h2>
+                <p class="panel-sub">Click any row to inspect answers, add private notes, or update status.</p>
+              </div>
+              <button type="button" class="link-action" data-jump-view="crm">Manage all bookings &rarr;</button>
+            </div>
+            <div class="table-wrap">
+              <table class="crm-table">
+                <thead>
+                  <tr>
+                    <th>Client &amp; Contact</th>
+                    <th>Company &amp; URL</th>
+                    <th>Meeting Slot (Your Time)</th>
+                    <th>Status</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="recentLeadsTbody"></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <!-- VIEW 2: MEETINGS CALENDAR (SEPARATE FROM EDIT TIMINGS) -->
+        <section class="adm-view" data-view-panel="calendar" hidden>
+          <div class="calendar-split">
+            <article class="panel-card cal-panel">
+              <div class="panel-head cal-head">
+                <div>
+                  <h2 class="panel-title">Calendar View</h2>
+                  <p class="panel-sub" id="calTzSub">All scheduled calls arranged by date &amp; time.</p>
+                </div>
+                <button type="button" class="adm-btn adm-btn-outline adm-btn-sm" id="calTodayBtn">Today</button>
+              </div>
+
+              <div class="cal-toolbar">
+                <div class="cal-month-nav">
+                  <button type="button" class="adm-btn adm-btn-outline adm-btn-sm" id="calPrevMonthBtn" aria-label="Previous month">&larr;</button>
+                  <span class="cal-month-label" id="calMonthLabel">December 2026</span>
+                  <button type="button" class="adm-btn adm-btn-outline adm-btn-sm" id="calNextMonthBtn" aria-label="Next month">&rarr;</button>
+                </div>
+              </div>
+
+              <div class="cal-weekdays" aria-hidden="true">
+                <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+              </div>
+              <div class="cal-grid" id="calMonthGrid" role="grid" aria-label="Meetings calendar"></div>
+            </article>
+
+            <article class="panel-card cal-agenda-panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title" id="calAgendaTitle">All Scheduled Meetings</h2>
+                  <p class="panel-sub" id="calAgendaCount">0 calls</p>
+                </div>
+                <div class="cal-mode-pills" role="tablist" aria-label="Calendar agenda mode">
+                  <button type="button" class="filter-chip is-active" data-cal-mode="upcoming">All Upcoming</button>
+                  <button type="button" class="filter-chip" data-cal-mode="day">Selected Day</button>
+                </div>
+              </div>
+
+              <div class="cal-agenda-list cal-agenda-list-tall" id="calAgendaList"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- VIEW 3: BOOKINGS & CRM TABLE -->
+        <section class="adm-view" data-view-panel="crm" hidden>
+          <article class="panel-card">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">All Consultations &amp; Survey Leads</h2>
+                <p class="panel-sub">Every contact form, brand assessment response, and scheduled call slot.</p>
+              </div>
+              <div class="crm-filters" role="tablist" aria-label="Filter status">
+                <button type="button" class="filter-chip is-active" data-filter="all">All</button>
+                <button type="button" class="filter-chip" data-filter="partial">Partial / Unbooked</button>
+                <button type="button" class="filter-chip" data-filter="contacted">Contacted</button>
+                <button type="button" class="filter-chip" data-filter="booked">Booked</button>
+                <button type="button" class="filter-chip" data-filter="confirmed">Confirmed</button>
+                <button type="button" class="filter-chip" data-filter="completed">Completed</button>
+                <button type="button" class="filter-chip" data-filter="cancelled">Cancelled</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="crm-table crm-table-full">
+                <thead>
+                  <tr>
+                    <th>Client &amp; Contact</th>
+                    <th>Q1 Company / Q2 Website</th>
+                    <th>Your Scheduled Time</th>
+                    <th>Client Region &amp; Time</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="crmLeadsTbody"></tbody>
+              </table>
+            </div>
+            <div id="crmMobileCards" class="crm-mobile-cards"></div>
+          </article>
+        </section>
+
+        <!-- VIEW 4: EDIT TIMINGS & GLOBAL AVAILABILITY -->
+        <section class="adm-view" data-view-panel="schedule" hidden>
+          <div class="schedule-single">
+            <article class="panel-card">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Global Availability &amp; Working Hours</h2>
+                  <p class="panel-sub">Set your base timezone, active days, notice buffer, and slots. Worldwide visitors see converted slots automatically.</p>
+                </div>
+                <button type="button" class="adm-btn adm-btn-primary" id="saveSchedBtn">Save Schedule</button>
+              </div>
+
+              <div class="sched-controls-grid">
+                <div class="adm-field">
+                  <label for="admHomeTzSelect">Your Home Timezone</label>
+                  <select id="admHomeTzSelect" class="adm-select"></select>
+                </div>
+
+                <div class="adm-field">
+                  <label for="admLeadHoursSelect">Minimum Advance Notice</label>
+                  <select id="admLeadHoursSelect" class="adm-select">
+                    <option value="1">1 hour before call</option>
+                    <option value="2">2 hours before call</option>
+                    <option value="6">6 hours before call</option>
+                    <option value="12">12 hours before call</option>
+                    <option value="24">24 hours (1 day ahead)</option>
+                  </select>
+                </div>
+
+                <div class="adm-field sched-span-2">
+                  <label for="admCustomSlotInput">Add Custom Time Slot (Home Timezone)</label>
+                  <div class="sched-add-row">
+                    <input id="admCustomSlotInput" type="time" value="19:00">
+                    <button type="button" class="adm-btn adm-btn-outline" id="addCustomSlotBtn">+ Add Slot</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="adm-field">
+                <span class="adm-lbl">Working Days</span>
+                <div class="chip-grid" id="schedDaysRow"></div>
+              </div>
+
+              <div class="adm-field">
+                <span class="adm-lbl">Active Call Slots</span>
+                <div class="chip-grid" id="schedSlotsRow"></div>
+              </div>
+
+              <p class="sched-feedback" id="schedFeedback" aria-live="polite"></p>
+            </article>
+          </div>
+        </section>
+
+        <!-- VIEW 4: SURVEY ANSWERS & INSIGHTS -->
+        <section class="adm-view" data-view-panel="insights" hidden>
+          <div class="overview-split">
+            <article class="panel-card">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Q2 Website / Social Presence</h2>
+                  <p class="panel-sub">Share of leads with an active website or social handle vs. new ventures.</p>
+                </div>
+              </div>
+              <div id="insightsWebsiteChart" class="funnel-bars"></div>
+            </article>
+
+            <article class="panel-card">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Client Regions &amp; Timezones</h2>
+                  <p class="panel-sub">Where your ad &amp; organic consultation bookings are coming from.</p>
+                </div>
+              </div>
+              <div id="insightsTimezoneChart" class="funnel-bars"></div>
+            </article>
+          </div>
+
+          <article class="panel-card">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Submitted Companies &amp; Links (Q1 &amp; Q2 Responses)</h2>
+                <p class="panel-sub">Every business answer captured from Step 2 of the Brand Assessment popup.</p>
+              </div>
+            </div>
+            <div id="companyDirectory" class="company-dir-grid"></div>
+          </article>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide-Over Lead Detail & CRM Notes Drawer -->
+  <div class="drawer-scrim" id="leadDrawerScrim" hidden>
+    <aside class="lead-drawer" role="dialog" aria-modal="true" aria-labelledby="drawerLeadName">
+      <div class="ld-head">
+        <div>
+          <p class="ld-kicker" id="drawerRefCode">Booking Record</p>
+          <h2 class="ld-title" id="drawerLeadName">Visitor Name</h2>
+        </div>
+        <button type="button" class="ld-close" id="closeLeadDrawerBtn" aria-label="Close inspector">&times;</button>
+      </div>
+
+      <div class="ld-body" id="leadDrawerBody">
+        <div class="ld-section">
+          <span class="ld-label">Booked Call Time</span>
+          <p class="ld-val-strong" id="drawerSlotAdmin">—</p>
+          <p class="ld-val-muted" id="drawerSlotClient">—</p>
+        </div>
+
+        <div class="ld-section">
+          <span class="ld-label">Contact Info &amp; Quick Outreach</span>
+          <p class="ld-val-strong" id="drawerEmailPhone">—</p>
+          <div class="ld-quick-links">
+            <a class="adm-btn adm-btn-primary adm-btn-sm" id="drawerWaLink" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+            <a class="adm-btn adm-btn-outline adm-btn-sm" id="drawerTelLink">Call</a>
+            <a class="adm-btn adm-btn-outline adm-btn-sm" id="drawerMailLink">Email</a>
+          </div>
+        </div>
+
+        <div class="ld-section">
+          <span class="ld-label">Brand Assessment Answers</span>
+          <p class="ld-qa"><strong>Q1 Company / Brand:</strong> <span id="drawerQ1">—</span></p>
+          <p class="ld-qa"><strong>Q2 Website / Social:</strong> <span id="drawerQ2">—</span></p>
+        </div>
+
+        <div class="ld-section">
+          <span class="ld-label">Update Pipeline Status</span>
+          <div class="ld-status-row" id="drawerStatusRow">
+            <button type="button" class="filter-chip" data-set-status="partial">Partial</button>
+            <button type="button" class="filter-chip" data-set-status="contacted">Contacted</button>
+            <button type="button" class="filter-chip" data-set-status="booked">Booked</button>
+            <button type="button" class="filter-chip" data-set-status="confirmed">Confirmed</button>
+            <button type="button" class="filter-chip" data-set-status="completed">Completed</button>
+            <button type="button" class="filter-chip" data-set-status="cancelled">Cancel &amp; Free Slot</button>
+          </div>
+          <p class="adm-error" id="drawerActionErr" aria-live="polite"></p>
+        </div>
+
+        <div class="ld-section">
+          <label class="ld-label" for="leadNotesInput">Private Strategy / Call Notes</label>
+          <textarea id="leadNotesInput" rows="3" placeholder="Write private preparation notes or call takeaways..."></textarea>
+          <div class="ld-note-foot">
+            <span id="noteSaveFeedback" class="ld-val-muted"></span>
+            <button type="button" class="adm-btn adm-btn-outline adm-btn-sm" id="saveLeadNoteBtn">Save Note</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="ld-foot">
+        <button type="button" class="adm-btn adm-btn-danger" id="drawerDeleteBtn">Delete Booking Permanently</button>
+      </div>
+    </aside>
+  </div>
+</body>
+</html>
