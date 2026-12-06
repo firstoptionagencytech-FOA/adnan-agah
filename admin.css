@@ -933,6 +933,12 @@ button {
   gap: 7px;
 }
 
+#schedSlotsRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
+  gap: 7px;
+}
+
 .sched-chip {
   min-height: 36px;
   padding: 5px 12px;

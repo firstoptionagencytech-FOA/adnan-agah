@@ -17,12 +17,11 @@ export const PRESET_TIMEZONES = [
   { id: "Australia/Sydney", label: "Australia (AEST/AEDT)" }
 ];
 
-export const ALL_PRESET_SLOTS_24H = [
-  "08:00", "08:30", "09:00", "09:30", "10:00", "10:30",
-  "11:00", "11:30", "12:00", "12:30", "13:00", "14:00",
-  "14:30", "15:00", "15:30", "16:00", "16:30", "17:00",
-  "18:00", "18:30", "19:00", "19:30", "20:30", "21:30"
-];
+export const ALL_PRESET_SLOTS_24H = Array.from({ length: 48 }, (_, idx) => {
+  const hh = String(Math.floor(idx / 2)).padStart(2, "0");
+  const mm = idx % 2 === 0 ? "00" : "30";
+  return hh + ":" + mm;
+});
 
 const WEEKDAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -149,13 +148,12 @@ export function convertAdminSlotToRegion(time24, adminTz, regionTz) {
   const dateISO = p.year + "-" + pad2(p.month) + "-" + pad2(p.day);
   const utcDate = zonedWallClockToUtcDate(dateISO, time24, adminTz);
   const regParts = getPartsInTimezone(utcDate, regionTz);
+  const regDateISO = regParts.year + "-" + pad2(regParts.month) + "-" + pad2(regParts.day);
   const regTime24 = pad2(regParts.hour) + ":" + pad2(regParts.minute);
   return {
     time24: regTime24,
     time12: format24hTo12h(regTime24),
-    dayShift: regParts.day !== p.day || regParts.month !== p.month || regParts.year !== p.year
-      ? (utcDate.getTime() < zonedWallClockToUtcDate(dateISO, "00:00", regionTz).getTime() ? " (-1d)" : " (+1d)")
-      : ""
+    dayShift: regDateISO < dateISO ? " (-1d)" : (regDateISO > dateISO ? " (+1d)" : "")
   };
 }
 
