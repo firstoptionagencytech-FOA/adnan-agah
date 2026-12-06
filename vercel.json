@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    { "source": "/book-consultation", "destination": "/index.html" },
+    { "source": "/book-consultation-details", "destination": "/index.html" },
+    { "source": "/book-consultation-schedule", "destination": "/index.html" },
+    { "source": "/thank-you", "destination": "/index.html" }
+  ]
+}

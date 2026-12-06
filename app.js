@@ -201,6 +201,13 @@ initAnalytics();
     renderWorkModal(idx);
     workModal.hidden = false;
     syncModalBodyState();
+    var activeProject = PROJECTS[activeWorkIdx];
+    if (activeProject) {
+      trackMetaPixel("trackCustom", "PortfolioView", {
+        project_title: activeProject.title,
+        project_index: activeWorkIdx
+      });
+    }
     if (closeWorkModalBtn) closeWorkModalBtn.focus();
   }
 
@@ -231,7 +238,7 @@ initAnalytics();
   if (workToConsultBtn) {
     workToConsultBtn.addEventListener("click", function () {
       workModal.hidden = true;
-      openConsultModal();
+      openConsultModal("work_case_study");
     });
   }
 
@@ -277,8 +284,100 @@ initAnalytics();
     drawerConsultBtn.addEventListener("click", function () {
       mobileDrawer.hidden = true;
       if (menuToggleBtn) menuToggleBtn.setAttribute("aria-expanded", "false");
-      openConsultModal();
+      openConsultModal("mobile_drawer");
     });
+  }
+
+  /* ---------- Meta Pixel Funnel & Virtual URL Tracking (Single-Page Popup -> /thank-you) ---------- */
+  var BASE_PAGE_TITLE = document.title || "Adnan Aga — Brand Strategy & Design";
+  var FUNNEL_ROUTES = {
+    1: { path: "/book-consultation", title: "Book Consultation — Step 1 · Adnan Aga" },
+    2: { path: "/book-consultation-details", title: "Book Consultation — Step 2 · Adnan Aga" },
+    3: { path: "/book-consultation-schedule", title: "Book Consultation — Step 3 · Adnan Aga" },
+    4: { path: "/thank-you", title: "Thank You — Consultation Booked · Adnan Aga" }
+  };
+  var FUNNEL_PATH_TO_STEP = {
+    "/book-consultation": 1,
+    "/book-consultation-details": 2,
+    "/book-consultation-schedule": 3,
+    "/thank-you": 4
+  };
+  var initialPathname = (window.location && window.location.pathname) ? window.location.pathname : "/";
+  var normalizedInitialPath = initialPathname.length > 1 ? initialPathname.replace(/\/+$/, "") : initialPathname;
+  var homeBasePath = Object.prototype.hasOwnProperty.call(FUNNEL_PATH_TO_STEP, normalizedInitialPath)
+    ? "/"
+    : (initialPathname || "/");
+
+  function getUtmAttribution() {
+    var out = {};
+    try {
+      var sp = new URLSearchParams(window.location.search || "");
+      ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"].forEach(function (k) {
+        var val = sp.get(k);
+        if (val) out[k] = val;
+      });
+    } catch {}
+    return out;
+  }
+
+  function inferCtaSource(triggerOrSource) {
+    if (typeof triggerOrSource === "string" && triggerOrSource) return triggerOrSource;
+    var el = triggerOrSource && triggerOrSource.currentTarget ? triggerOrSource.currentTarget : triggerOrSource;
+    if (!el || typeof el.closest !== "function") return "landing_cta";
+    if (el.id === "navConsultBtn") return "navbar";
+    if (el.id === "drawerConsultBtn") return "mobile_drawer";
+    if (el.id === "workToConsultBtn") return "work_case_study";
+    if (el.closest(".cta-sticky")) return "sticky_bar";
+    if (el.closest("#top")) return "hero";
+    var sec = el.closest("section[id]");
+    if (sec && sec.id) return "section_" + sec.id;
+    if (el.closest("footer")) return "footer";
+    return "landing_cta";
+  }
+
+  function syncFunnelUrl(stepOrZero, options) {
+    var useReplace = Boolean(options && options.replace);
+    var route = stepOrZero >= 1 ? FUNNEL_ROUTES[stepOrZero] : null;
+    var search = (window.location && window.location.search) ? window.location.search : "";
+    var hash = (!route && window.location && window.location.hash) ? window.location.hash : "";
+    var targetPath = route ? route.path : homeBasePath;
+    var targetTitle = route ? route.title : BASE_PAGE_TITLE;
+    var targetFull = targetPath + search + hash;
+
+    try {
+      document.title = targetTitle;
+      if (window.location && window.location.protocol !== "file:" && window.history && typeof window.history.pushState === "function") {
+        var currentFull = (window.location.pathname || "/") + search + (route ? "" : hash);
+        if (currentFull !== targetFull) {
+          window.history[useReplace ? "replaceState" : "pushState"]({ aaConsultStep: stepOrZero }, "", targetFull);
+        }
+      }
+    } catch {}
+  }
+
+  function trackMetaPixel(method, eventName, params, eventId) {
+    var cleanParams = params ? Object.assign({}, params) : null;
+    try {
+      if (!window.__aaPixelLog) window.__aaPixelLog = [];
+      window.__aaPixelLog.push({
+        method: method,
+        eventName: eventName,
+        path: (window.location && window.location.pathname) ? window.location.pathname : "/",
+        eventID: eventId || null,
+        params: cleanParams,
+        ts: Date.now()
+      });
+      if (window.__aaPixelLog.length > 50) window.__aaPixelLog.shift();
+    } catch {}
+
+    try {
+      if (typeof window.fbq !== "function") return;
+      var opts = eventId ? { eventID: eventId } : undefined;
+      if (opts && cleanParams) window.fbq(method, eventName, cleanParams, opts);
+      else if (opts) window.fbq(method, eventName, {}, opts);
+      else if (cleanParams) window.fbq(method, eventName, cleanParams);
+      else window.fbq(method, eventName);
+    } catch {}
   }
 
   /* ---------- 4-Step Consultation, Brand Assessment & Live Firebase Meeting Booking ---------- */
@@ -681,10 +780,19 @@ initAnalytics();
           '<span class="time-slot-tag">' + (slot.isBooked ? "Booked" : "Available") + "</span>";
         btn.addEventListener("click", function () {
           if (slot.isBooked) return;
+          var changed = state.selectedSlotKey !== slot.slotKey;
           state.selectedSlotKey = slot.slotKey;
           setError("bookingErr", "");
           renderCalendarUI();
           scheduleDraftSave(250);
+          if (changed && funnelTracker.sentSlotKey !== slot.slotKey) {
+            funnelTracker.sentSlotKey = slot.slotKey;
+            trackMetaPixel("trackCustom", "ConsultSlotSelected", {
+              slot_date: slot.visitorDateISO,
+              slot_time: slot.visitorTime,
+              visitor_timezone: slot.visitorTimezone
+            }, "slot_" + (funnelTracker.attemptId || "s") + "_" + slot.slotKey);
+          }
         });
         timeGrid.appendChild(btn);
       });
@@ -734,7 +842,67 @@ initAnalytics();
   }
   renderCalendarUI();
 
-  function setStep(n) {
+  var funnelTracker = {
+    attemptId: "",
+    ctaSource: "landing_cta",
+    sentPopupOpen: false,
+    sentStep2: false,
+    sentStep3: false,
+    sentSlotKey: "",
+    sentBookingIds: {}
+  };
+
+  function resetFunnelTracker(ctaSource) {
+    funnelTracker.attemptId = generateDraftToken().slice(0, 12);
+    funnelTracker.ctaSource = ctaSource || "landing_cta";
+    funnelTracker.sentPopupOpen = false;
+    funnelTracker.sentStep2 = false;
+    funnelTracker.sentStep3 = false;
+    funnelTracker.sentSlotKey = "";
+  }
+
+  function fireFunnelStepEvents(stepNum) {
+    if (!funnelTracker.attemptId) resetFunnelTracker(funnelTracker.ctaSource);
+    var utms = getUtmAttribution();
+    if (!funnelTracker.sentPopupOpen && stepNum <= 3) {
+      funnelTracker.sentPopupOpen = true;
+      trackMetaPixel("track", "PageView", null, "pv_open_" + funnelTracker.attemptId);
+      trackMetaPixel("track", "ViewContent", Object.assign({
+        content_name: "Brand Consultation Popup",
+        content_category: "Consultation Funnel",
+        cta_source: funnelTracker.ctaSource
+      }, utms), "vc_" + funnelTracker.attemptId);
+      trackMetaPixel("trackCustom", "ConsultPopupOpen", Object.assign({
+        step: stepNum,
+        cta_source: funnelTracker.ctaSource
+      }, utms), "pop_" + funnelTracker.attemptId);
+    }
+    if (stepNum === 2 && !funnelTracker.sentStep2) {
+      funnelTracker.sentStep2 = true;
+      trackMetaPixel("trackCustom", "ConsultStep2", Object.assign({
+        step: 2,
+        step_name: "Brand Assessment",
+        cta_source: funnelTracker.ctaSource
+      }, utms), "step2_" + funnelTracker.attemptId);
+    }
+    if (stepNum === 3 && !funnelTracker.sentStep3) {
+      funnelTracker.sentStep3 = true;
+      trackMetaPixel("track", "InitiateCheckout", Object.assign({
+        content_name: "Consultation Calendar",
+        content_category: "Consultation Funnel",
+        cta_source: funnelTracker.ctaSource,
+        visitor_timezone: state.visitorTz
+      }, utms), "ic_" + funnelTracker.attemptId);
+      trackMetaPixel("trackCustom", "ConsultStep3", Object.assign({
+        step: 3,
+        step_name: "Calendar Slot Selection",
+        cta_source: funnelTracker.ctaSource,
+        visitor_timezone: state.visitorTz
+      }, utms), "step3_" + funnelTracker.attemptId);
+    }
+  }
+
+  function setStep(n, urlOptions) {
     state.step = n;
     if (n === 3 || n === 4) setError("bookingErr", "");
     var meta = STEP_META[n] || STEP_META[1];
@@ -760,10 +928,17 @@ initAnalytics();
     }
 
     if (scrollBody) scrollBody.scrollTop = 0;
+
+    if ((consultModal && !consultModal.hidden) || n === 4) {
+      syncFunnelUrl(n, urlOptions);
+      if (n <= 3) fireFunnelStepEvents(n);
+    }
   }
 
-  function openConsultModal() {
+  function openConsultModal(triggerOrSource, urlOptions) {
     if (!consultModal) return;
+    var wasOpen = !consultModal.hidden;
+    var source = inferCtaSource(triggerOrSource);
     if (!lastFocusedEl || ((workModal && workModal.hidden) && (mobileDrawer && mobileDrawer.hidden))) {
       lastFocusedEl = document.activeElement;
     }
@@ -775,19 +950,28 @@ initAnalytics();
       draftState.createdLocally = false;
       draftState.highestStep = 1;
       draftState.lastSyncedHash = "";
-      setStep(1);
+      resetFunnelTracker(source);
+      setStep(1, urlOptions);
+    } else if (!wasOpen) {
+      if (!funnelTracker.attemptId) resetFunnelTracker(source);
+      else funnelTracker.ctaSource = source;
     }
     consultModal.hidden = false;
     syncModalBodyState();
+    if (!wasOpen) {
+      syncFunnelUrl(state.step, urlOptions);
+      fireFunnelStepEvents(state.step);
+    }
     var firstInput = document.getElementById("cName");
     if (firstInput && state.step === 1) firstInput.focus();
   }
 
-  function closeConsultModal() {
+  function closeConsultModal(skipHistory) {
     if (!consultModal) return;
     flushDraftSave();
     consultModal.hidden = true;
     syncModalBodyState();
+    if (!skipHistory) syncFunnelUrl(0, { replace: false });
     if (lastFocusedEl && typeof lastFocusedEl.focus === "function") lastFocusedEl.focus();
   }
 
@@ -796,13 +980,46 @@ initAnalytics();
   });
 
   if (navConsultBtn) navConsultBtn.addEventListener("click", openConsultModal);
-  if (closeConsultBtn) closeConsultBtn.addEventListener("click", closeConsultModal);
-  if (doneCloseBtn) doneCloseBtn.addEventListener("click", closeConsultModal);
+  if (closeConsultBtn) closeConsultBtn.addEventListener("click", function () { closeConsultModal(false); });
+  if (doneCloseBtn) doneCloseBtn.addEventListener("click", function () { closeConsultModal(false); });
   if (consultModal) {
     consultModal.addEventListener("click", function (e) {
-      if (e.target === consultModal) closeConsultModal();
+      if (e.target === consultModal) closeConsultModal(false);
     });
   }
+
+  window.addEventListener("popstate", function () {
+    var rawPath = (window.location && window.location.pathname) ? window.location.pathname : "/";
+    var normPath = rawPath.length > 1 ? rawPath.replace(/\/+$/, "") : rawPath;
+    var stepForPath = FUNNEL_PATH_TO_STEP[normPath] || 0;
+    if (!stepForPath) {
+      if (consultModal && !consultModal.hidden) closeConsultModal(true);
+      else document.title = BASE_PAGE_TITLE;
+      return;
+    }
+    if (stepForPath === 4) {
+      if (state.step === 4 && state.lastBooking) {
+        if (consultModal) {
+          consultModal.hidden = false;
+          syncModalBodyState();
+        }
+        setStep(4, { replace: true });
+      } else {
+        syncFunnelUrl(0, { replace: true });
+      }
+      return;
+    }
+    if (consultModal && consultModal.hidden) {
+      openConsultModal("browser_history", { replace: true });
+    }
+    var safeStep = 1;
+    if (stepForPath === 2 && validateStep1()) safeStep = 2;
+    else if (stepForPath === 3) {
+      if (validateStep1() && validateStep2()) safeStep = 3;
+      else if (validateStep1()) safeStep = 2;
+    }
+    setStep(safeStep, { replace: true });
+  });
 
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") {
@@ -1039,12 +1256,31 @@ initAnalytics();
       setStep(4);
       submittingSlotKey = "";
       renderCalendarUI();
-      try {
-        if (typeof window.fbq === "function") {
-          window.fbq("track", "Lead");
-          window.fbq("track", "Schedule");
-        }
-      } catch {}
+      var bookingDedupeId = bookingRefId || ("bk_" + (funnelTracker.attemptId || "s") + "_" + Date.now());
+      if (!funnelTracker.sentBookingIds[bookingDedupeId]) {
+        funnelTracker.sentBookingIds[bookingDedupeId] = true;
+        var utms = getUtmAttribution();
+        var bookingRefShort = bookingRefId ? bookingRefId.slice(-8).toUpperCase() : "CONFIRMED";
+        trackMetaPixel("track", "PageView", null, "pv_ty_" + bookingDedupeId);
+        trackMetaPixel("track", "Lead", Object.assign({
+          content_name: "30-Min Brand Consultation",
+          content_category: "Brand Strategy Consultation",
+          currency: "USD",
+          value: 0,
+          cta_source: funnelTracker.ctaSource,
+          booking_ref: bookingRefShort,
+          visitor_timezone: chosenSlot.visitorTimezone
+        }, utms), "lead_" + bookingDedupeId);
+        trackMetaPixel("track", "Schedule", Object.assign({
+          content_name: "30-Min Brand Consultation",
+          content_category: "Brand Strategy Consultation",
+          slot_date: chosenSlot.visitorDateISO,
+          slot_time: chosenSlot.visitorTime,
+          visitor_timezone: chosenSlot.visitorTimezone,
+          cta_source: funnelTracker.ctaSource,
+          booking_ref: bookingRefShort
+        }, utms), "schedule_" + bookingDedupeId);
+      }
       playBookingSuccessChime();
       launchCelebrationConfetti();
     });
@@ -1184,4 +1420,11 @@ initAnalytics();
   window.addEventListener("scroll", syncScrollState, { passive: true });
   window.addEventListener("resize", syncScrollState, { passive: true });
   syncScrollState();
+
+  /* Sync initial deep link cleanly: open popup for /book-consultation*, normalize stray /thank-you */
+  if (normalizedInitialPath === "/thank-you") {
+    syncFunnelUrl(0, { replace: true });
+  } else if (FUNNEL_PATH_TO_STEP[normalizedInitialPath]) {
+    openConsultModal("direct_url", { replace: true });
+  }
 })();
