@@ -851,6 +851,48 @@ button {
   color: var(--danger-ink);
 }
 
+.status-pill[data-status="deleted"] {
+  background: var(--ivory-2);
+  color: var(--ink-2);
+}
+
+.crm-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.adm-btn-trash {
+  color: var(--danger-ink);
+  border-color: #F5C2C0;
+}
+
+.adm-btn-trash:hover {
+  background: var(--danger-bg);
+}
+
+.status-pill[data-status="deleted"] {
+  background: var(--ivory-2);
+  color: var(--ink-2);
+}
+
+.crm-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.adm-btn-trash {
+  color: var(--danger-ink);
+  border-color: #F5C2C0;
+}
+
+.adm-btn-trash:hover {
+  background: var(--danger-bg);
+}
+
 .crm-mobile-cards {
   display: none;
   gap: 10px;
@@ -1313,6 +1355,16 @@ button {
 .ld-foot {
   padding: 14px 20px;
   border-top: 1px solid var(--line);
+}
+
+.ld-foot-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.ld-foot-actions {
+  display: grid;
+  gap: 8px;
 }
 
 .empty-state {

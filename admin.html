@@ -287,6 +287,7 @@
                 <button type="button" class="filter-chip" data-filter="confirmed">Confirmed</button>
                 <button type="button" class="filter-chip" data-filter="completed">Completed</button>
                 <button type="button" class="filter-chip" data-filter="cancelled">Cancelled</button>
+                <button type="button" class="filter-chip" data-filter="deleted" id="trashFilterChip">Trash / Junk</button>
               </div>
             </div>
 
@@ -457,8 +458,9 @@
         </div>
       </div>
 
-      <div class="ld-foot">
-        <button type="button" class="adm-btn adm-btn-danger" id="drawerDeleteBtn">Delete Booking Permanently</button>
+      <div class="ld-foot ld-foot-actions">
+        <button type="button" class="adm-btn adm-btn-outline adm-btn-full" id="drawerRestoreBtn" hidden>Restore Lead to Pipeline</button>
+        <button type="button" class="adm-btn adm-btn-danger" id="drawerDeleteBtn">Move to Trash (Soft Delete)</button>
       </div>
     </aside>
   </div>

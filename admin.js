@@ -113,7 +113,9 @@ const leadNotesInput = document.getElementById("leadNotesInput");
 const saveLeadNoteBtn = document.getElementById("saveLeadNoteBtn");
 const noteSaveFeedback = document.getElementById("noteSaveFeedback");
 const drawerActionErr = document.getElementById("drawerActionErr");
+const drawerRestoreBtn = document.getElementById("drawerRestoreBtn");
 const drawerDeleteBtn = document.getElementById("drawerDeleteBtn");
+const trashFilterChip = document.getElementById("trashFilterChip");
 
 let allLeads = [];
 let bookedSlots = {};
@@ -177,11 +179,12 @@ copySiteLinkBtn.addEventListener("click", async () => {
 
 /* ---------------- EXPORT CSV ---------------- */
 exportCsvBtn.addEventListener("click", () => {
-  if (!allLeads.length) return;
+  const exportLeads = allLeads.filter((l) => l.status !== "deleted");
+  if (!exportLeads.length) return;
   const cols = ["Name", "Phone", "Email", "Company", "Website", "AdminDate", "AdminTime", "AdminTZ", "ClientDate", "ClientTime", "ClientTZ", "Status", "HighestStep", "Notes"];
   const esc = (v) => '"' + String(v || "").replace(/"/g, '""') + '"';
   const rows = [cols.join(",")].concat(
-    allLeads.map((l) => [
+    exportLeads.map((l) => [
       l.name, l.phone, l.email, l.company, l.website,
       l.adminDateLabel || l.dateLabel || l.selectedAdminDateLabel,
       l.adminTime || l.timeSlot || l.selectedAdminTime,
@@ -626,7 +629,13 @@ function renderBarRows(container, rows, maxVal) {
 function getFilteredLeads() {
   const q = searchQuery.trim().toLowerCase();
   return allLeads.filter((item) => {
-    if (activeFilter !== "all" && item.status !== activeFilter) return false;
+    if (activeFilter === "deleted") {
+      if (item.status !== "deleted") return false;
+    } else if (activeFilter === "all") {
+      if (item.status === "deleted") return false;
+    } else if (item.status !== activeFilter) {
+      return false;
+    }
     if (!q) return true;
     const hay = [item.name, item.company, item.email, item.phone, item.website, item.dateLabel, item.adminDateLabel]
       .join(" ")
@@ -645,7 +654,44 @@ function formatLeadDisplayName(lead) {
 
 function formatStatusLabel(status) {
   if (status === "partial") return "Partial Lead";
+  if (status === "deleted") return "Trash / Junk";
   return status || "booked";
+}
+
+async function softDeleteLead(lead) {
+  if (!lead || !lead.id) return;
+  const prev = lead.status && lead.status !== "deleted" ? lead.status : (lead.slotKey ? "booked" : "partial");
+  await update(ref(db, "leads/" + lead.id), {
+    status: "deleted",
+    previousStatus: prev,
+    deletedAt: Date.now(),
+    updatedAt: Date.now()
+  });
+  if (lead.slotKey && lead.status !== "cancelled") {
+    await set(ref(db, "bookedSlots/" + lead.slotKey), null);
+  }
+}
+
+async function restoreLead(lead) {
+  if (!lead || !lead.id) return;
+  const restoredStatus = (lead.previousStatus && lead.previousStatus !== "deleted")
+    ? lead.previousStatus
+    : (lead.slotKey ? "booked" : "partial");
+  await update(ref(db, "leads/" + lead.id), {
+    status: restoredStatus,
+    previousStatus: null,
+    deletedAt: null,
+    updatedAt: Date.now()
+  });
+  if ((restoredStatus === "booked" || restoredStatus === "confirmed") && lead.slotKey) {
+    await set(ref(db, "bookedSlots/" + lead.slotKey), {
+      booked: true,
+      dateISO: lead.adminDateISO || lead.dateISO || "",
+      timeSlot: lead.adminTime || lead.timeSlot || "",
+      utcISO: lead.utcISO || "",
+      bookedAt: Date.now()
+    });
+  }
 }
 
 function getLeadSlotDisplay(lead) {
@@ -714,6 +760,8 @@ function createLeadTableRow(lead, isFullTable) {
   tr.appendChild(tdStatus);
 
   const tdAct = document.createElement("td");
+  const actWrap = document.createElement("div");
+  actWrap.className = "crm-row-actions";
   const inspectBtn = document.createElement("button");
   inspectBtn.type = "button";
   inspectBtn.className = "adm-btn adm-btn-outline adm-btn-sm";
@@ -722,24 +770,65 @@ function createLeadTableRow(lead, isFullTable) {
     e.stopPropagation();
     openLeadDrawer(lead.id);
   });
-  tdAct.appendChild(inspectBtn);
+  actWrap.appendChild(inspectBtn);
+
+  if (isFullTable) {
+    const quickBtn = document.createElement("button");
+    quickBtn.type = "button";
+    if (lead.status === "deleted") {
+      quickBtn.className = "adm-btn adm-btn-outline adm-btn-sm";
+      quickBtn.textContent = "Restore";
+      quickBtn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        quickBtn.disabled = true;
+        try {
+          await restoreLead(lead);
+        } catch (err) {
+          alert("Restore failed: " + (err.message || "Permission denied"));
+          quickBtn.disabled = false;
+        }
+      });
+    } else {
+      quickBtn.className = "adm-btn adm-btn-outline adm-btn-sm adm-btn-trash";
+      quickBtn.textContent = "Trash";
+      quickBtn.title = "Move testing / junk lead to Trash";
+      quickBtn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        quickBtn.disabled = true;
+        try {
+          await softDeleteLead(lead);
+        } catch (err) {
+          alert("Move to Trash failed: " + (err.message || "Permission denied"));
+          quickBtn.disabled = false;
+        }
+      });
+    }
+    actWrap.appendChild(quickBtn);
+  }
+
+  tdAct.appendChild(actWrap);
   tr.appendChild(tdAct);
 
   return tr;
 }
 
 function renderDashboard() {
-  const total = allLeads.length;
-  const partialCount = allLeads.filter((l) => l.status === "partial").length;
-  const contactedCount = allLeads.filter((l) => l.status === "contacted").length;
-  const bookedOnly = allLeads.filter((l) => l.status === "booked").length;
-  const confirmed = allLeads.filter((l) => l.status === "confirmed").length;
-  const completed = allLeads.filter((l) => l.status === "completed").length;
-  const cancelled = allLeads.filter((l) => l.status === "cancelled").length;
-  const withSite = allLeads.filter((l) => l.website && String(l.website).trim()).length;
+  const activeLeads = allLeads.filter((l) => l.status !== "deleted");
+  const deletedCount = allLeads.length - activeLeads.length;
+  const total = activeLeads.length;
+  const partialCount = activeLeads.filter((l) => l.status === "partial").length;
+  const contactedCount = activeLeads.filter((l) => l.status === "contacted").length;
+  const bookedOnly = activeLeads.filter((l) => l.status === "booked").length;
+  const confirmed = activeLeads.filter((l) => l.status === "confirmed").length;
+  const completed = activeLeads.filter((l) => l.status === "completed").length;
+  const cancelled = activeLeads.filter((l) => l.status === "cancelled").length;
+  const withSite = activeLeads.filter((l) => l.website && String(l.website).trim()).length;
   const lockedCount = Object.values(bookedSlots).filter((v) => v && v.booked === true).length;
 
   navCrmCount.textContent = String(total);
+  if (trashFilterChip) {
+    trashFilterChip.textContent = deletedCount ? "Trash / Junk (" + deletedCount + ")" : "Trash / Junk";
+  }
   kpiTotal.textContent = String(total);
   kpiWebsiteRate.textContent = partialCount + " partial unbooked · " + (total ? Math.round((withSite / total) * 100) : 0) + "% with URL";
   kpiBooked.textContent = String(bookedOnly + confirmed);
@@ -760,7 +849,7 @@ function renderDashboard() {
   const slotCounts = {};
   const tzCounts = {};
   let bookedSlotSamples = 0;
-  allLeads.forEach((l) => {
+  activeLeads.forEach((l) => {
     const t = l.adminTime || l.timeSlot;
     if (t) {
       slotCounts[t] = (slotCounts[t] || 0) + 1;
@@ -788,7 +877,7 @@ function renderDashboard() {
 
   /* Recent Leads (Overview) */
   recentLeadsTbody.innerHTML = "";
-  const recent = allLeads.slice(0, 5);
+  const recent = activeLeads.slice(0, 5);
   if (!recent.length) {
     recentLeadsTbody.innerHTML = '<tr><td colspan="5" class="empty-state">No consultations yet.</td></tr>';
   } else {
@@ -811,7 +900,7 @@ function renderDashboard() {
       mCard.innerHTML =
         '<div class="kpi-top"><strong class="td-strong"></strong><span class="status-pill"></span></div>' +
         '<span class="td-sub"></span><span class="td-strong"></span>' +
-        '<button type="button" class="adm-btn adm-btn-outline adm-btn-sm">Inspect &amp; Manage &rarr;</button>';
+        '<div class="crm-row-actions"><button type="button" class="adm-btn adm-btn-outline adm-btn-sm">Inspect &amp; Manage &rarr;</button><button type="button" class="adm-btn adm-btn-outline adm-btn-sm"></button></div>';
       mCard.querySelector(".kpi-top .td-strong").textContent = formatLeadDisplayName(l);
       const sp = mCard.querySelector(".status-pill");
       sp.setAttribute("data-status", l.status || "booked");
@@ -819,13 +908,22 @@ function renderDashboard() {
       const mSubParts = [l.company, l.phone, l.email, l.website].filter((v) => v && String(v).trim());
       mCard.querySelector(".td-sub").textContent = mSubParts.join(" · ") || "Partial contact";
       mCard.querySelectorAll(".td-strong")[1].textContent = getLeadSlotDisplay(l).main;
-      mCard.querySelector("button").addEventListener("click", () => openLeadDrawer(l.id));
+      const mBtns = mCard.querySelectorAll(".crm-row-actions button");
+      mBtns[0].addEventListener("click", () => openLeadDrawer(l.id));
+      if (l.status === "deleted") {
+        mBtns[1].textContent = "Restore";
+        mBtns[1].addEventListener("click", () => restoreLead(l).catch(() => {}));
+      } else {
+        mBtns[1].textContent = "Trash";
+        mBtns[1].classList.add("adm-btn-trash");
+        mBtns[1].addEventListener("click", () => softDeleteLead(l).catch(() => {}));
+      }
       crmMobileCards.appendChild(mCard);
     });
   }
 
   /* Survey Directory (Q1 + Q2 cards) */
-  const companyLeads = allLeads.filter((l) => (l.company && l.company.trim()) || (l.website && l.website.trim()));
+  const companyLeads = activeLeads.filter((l) => (l.company && l.company.trim()) || (l.website && l.website.trim()));
   companyDirectory.innerHTML = "";
   if (!companyLeads.length) {
     companyDirectory.innerHTML = '<p class="empty-state">No company submissions yet.</p>';
@@ -903,7 +1001,10 @@ function populateLeadDrawer(id) {
   }
 
   const displayName = formatLeadDisplayName(lead);
-  drawerRefCode.textContent = "REF #" + id.slice(-6).toUpperCase() + (lead.status === "partial" ? " · PARTIAL LEAD" : "");
+  const tagNote = lead.status === "deleted"
+    ? " · TRASH / JUNK"
+    : (lead.status === "partial" ? " · PARTIAL LEAD" : "");
+  drawerRefCode.textContent = "REF #" + id.slice(-6).toUpperCase() + tagNote;
   drawerLeadName.textContent = displayName;
 
   if (lead.status === "partial" || !lead.slotKey) {
@@ -934,6 +1035,15 @@ function populateLeadDrawer(id) {
   drawerStatusBtns.forEach((b) => {
     b.classList.toggle("is-active", b.getAttribute("data-set-status") === (lead.status || "booked"));
   });
+
+  if (drawerRestoreBtn) {
+    drawerRestoreBtn.hidden = lead.status !== "deleted";
+  }
+  if (drawerDeleteBtn) {
+    drawerDeleteBtn.textContent = lead.status === "deleted"
+      ? "Delete Forever (Permanent)"
+      : "Move to Trash (Soft Delete)";
+  }
 }
 
 closeLeadDrawerBtn.addEventListener("click", closeLeadDrawer);
@@ -980,20 +1090,38 @@ saveLeadNoteBtn.addEventListener("click", async () => {
   }
 });
 
+if (drawerRestoreBtn) {
+  drawerRestoreBtn.addEventListener("click", async () => {
+    if (!activeLeadId) return;
+    const lead = allLeads.find((x) => x.id === activeLeadId);
+    if (!lead) return;
+    if (drawerActionErr) drawerActionErr.textContent = "";
+    try {
+      await restoreLead(lead);
+    } catch (err) {
+      if (drawerActionErr) drawerActionErr.textContent = "Restore failed: " + (err.message || "Permission denied");
+    }
+  });
+}
+
 drawerDeleteBtn.addEventListener("click", async () => {
   if (!activeLeadId) return;
   const lead = allLeads.find((x) => x.id === activeLeadId);
   if (!lead) return;
-  if (!confirm("Delete consultation from " + formatLeadDisplayName(lead) + "? This frees any active slot lock.")) return;
   if (drawerActionErr) drawerActionErr.textContent = "";
   try {
-    await remove(ref(db, "leads/" + lead.id));
-    if (lead.slotKey && lead.status !== "cancelled") {
-      await set(ref(db, "bookedSlots/" + lead.slotKey), null);
+    if (lead.status === "deleted") {
+      if (!confirm("Permanently delete " + formatLeadDisplayName(lead) + " from Trash? This cannot be undone.")) return;
+      await remove(ref(db, "leads/" + lead.id));
+      if (lead.slotKey && lead.status !== "cancelled") {
+        await set(ref(db, "bookedSlots/" + lead.slotKey), null);
+      }
+    } else {
+      await softDeleteLead(lead);
     }
     closeLeadDrawer();
   } catch (err) {
-    if (drawerActionErr) drawerActionErr.textContent = "Delete failed: " + (err.message || "Permission denied");
+    if (drawerActionErr) drawerActionErr.textContent = "Action failed: " + (err.message || "Permission denied");
   }
 });
 
