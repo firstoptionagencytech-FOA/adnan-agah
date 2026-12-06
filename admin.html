@@ -13,38 +13,44 @@
   <script type="module" src="admin.js"></script>
 </head>
 <body>
-  <!-- Auth Gate -->
-  <section class="auth-screen" id="authSection">
-    <div class="auth-shell">
-      <div class="auth-brand-panel">
+  <!-- Session Check Pill (prevents login flash when JWT is saved) -->
+  <div class="auth-checking" id="authChecking">
+    <span class="adm-badge">AA</span>
+    <span>Checking session&hellip;</span>
+  </div>
+
+  <!-- Auth Gate (Single Centered Card) -->
+  <section class="auth-screen" id="authSection" hidden>
+    <div class="auth-card">
+      <div class="auth-card-top">
         <div class="auth-badge-row">
           <span class="adm-badge">AA</span>
-          <span class="auth-brand-name">ADNAN <strong>AGA</strong></span>
-        </div>
-        <h1 class="auth-hero-title">Brand Studio Operations &amp; Booking Console.</h1>
-        <p class="auth-hero-sub">Manage client brand assessments, global timezone consultation slots, CRM pipeline, and calendar locks from one workspace.</p>
-        <div class="auth-feature-list">
-          <span>&#10003; Real-time Firebase slot synchronization</span>
-          <span>&#10003; Global timezone auto-conversion</span>
-          <span>&#10003; Full survey answers &amp; CRM notes</span>
+          <div>
+            <p class="auth-brand-name">ADNAN <strong>AGA</strong></p>
+            <p class="auth-brand-sub">Studio Operations Console</p>
+          </div>
         </div>
       </div>
 
       <div class="auth-form-panel">
         <p class="auth-kicker">Authorized Access Only</p>
-        <h2 class="auth-form-title">Sign in to your console</h2>
-        <p class="auth-form-sub">Protected by Firebase Auth and UID-locked database rules.</p>
+        <h1 class="auth-form-title">Sign in to your console</h1>
 
-        <form id="loginForm" class="adm-form" novalidate>
+        <form id="loginForm" class="adm-form" method="post" novalidate>
           <div class="adm-field">
             <label for="adminEmail">Admin email</label>
-            <input id="adminEmail" type="email" autocomplete="username" required placeholder="adnan@agaadnan.com">
+            <input id="adminEmail" name="email" type="email" autocomplete="username" required placeholder="adnan@agaadnan.com">
           </div>
 
           <div class="adm-field">
             <label for="adminPass">Password</label>
-            <input id="adminPass" type="password" autocomplete="current-password" required placeholder="Enter password">
+            <input id="adminPass" name="password" type="password" autocomplete="current-password" required placeholder="Enter password">
           </div>
+
+          <label class="auth-remember">
+            <input id="rememberMe" type="checkbox" checked>
+            <span>Keep me signed in on this browser</span>
+          </label>
 
           <p class="adm-error" id="authError" aria-live="polite"></p>
 

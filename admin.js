@@ -11,7 +11,10 @@ import {
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
-  signOut
+  signOut,
+  setPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import {
   ref,
@@ -32,9 +35,12 @@ const VIEW_INFO = {
   insights: { title: "Survey Answers", sub: "Breakdown of Business Assessment answers and client regions." }
 };
 
+const authChecking = document.getElementById("authChecking");
 const authSection = document.getElementById("authSection");
 const dashboardSection = document.getElementById("dashboardSection");
 const loginForm = document.getElementById("loginForm");
+const adminEmailInput = document.getElementById("adminEmail");
+const rememberMeInput = document.getElementById("rememberMe");
 const authError = document.getElementById("authError");
 const loginBtn = document.getElementById("loginBtn");
 
@@ -1132,24 +1138,33 @@ function detachListeners() {
   if (unsubAvail) { unsubAvail(); unsubAvail = null; }
 }
 
-function attachAdminData() {
+async function attachAdminData(user) {
   detachListeners();
   renderScheduleEditor();
+
+  try {
+    if (user && typeof user.getIdToken === "function") {
+      await user.getIdToken();
+    }
+  } catch {
+    // Proceed with existing session token
+  }
 
   unsubLeads = onValue(ref(db, "leads"), (snap) => {
     const val = snap.val() || {};
     allLeads = Object.keys(val)
       .map((id) => Object.assign({ id }, val[id]))
       .sort((a, b) => ((b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)));
+    if (authChecking) authChecking.hidden = true;
     authSection.hidden = true;
     dashboardSection.hidden = false;
     renderDashboard();
-  }, async (err) => {
+  }, (err) => {
     detachListeners();
-    await signOut(auth);
+    if (authChecking) authChecking.hidden = true;
     dashboardSection.hidden = true;
     authSection.hidden = false;
-    authError.textContent = "Access denied: this account does not have admin permission (" + (err.code || "permission_denied") + ").";
+    authError.textContent = "Access denied for " + (auth.currentUser?.email || "this account") + " (" + (err.code || "permission_denied") + "). Publish database.rules.json or sign in with your admin account.";
   });
 
   unsubSlots = onValue(ref(db, "bookedSlots"), (snap) => {
@@ -1169,12 +1184,23 @@ function attachAdminData() {
   }, () => {});
 }
 
+const LAST_EMAIL_KEY = "adnan_admin_last_email";
+try {
+  const savedEmail = localStorage.getItem(LAST_EMAIL_KEY);
+  if (savedEmail && adminEmailInput && !adminEmailInput.value) {
+    adminEmailInput.value = savedEmail;
+  }
+} catch {}
+
+setPersistence(auth, browserLocalPersistence).catch(() => {});
+
 onAuthStateChanged(auth, (user) => {
   if (user) {
     authError.textContent = "";
-    attachAdminData();
+    attachAdminData(user);
   } else {
     detachListeners();
+    if (authChecking) authChecking.hidden = true;
     dashboardSection.hidden = true;
     authSection.hidden = false;
   }
@@ -1183,7 +1209,7 @@ onAuthStateChanged(auth, (user) => {
 loginForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   authError.textContent = "";
-  const email = document.getElementById("adminEmail").value.trim();
+  const email = adminEmailInput ? adminEmailInput.value.trim() : "";
   const pass = document.getElementById("adminPass").value;
   if (!email || !pass) {
     authError.textContent = "Please enter both admin email and password.";
@@ -1191,7 +1217,13 @@ loginForm.addEventListener("submit", async (e) => {
   }
   loginBtn.disabled = true;
   try {
+    const keepSignedIn = rememberMeInput ? rememberMeInput.checked : true;
+    await setPersistence(auth, keepSignedIn ? browserLocalPersistence : browserSessionPersistence);
     await signInWithEmailAndPassword(auth, email, pass);
+    try {
+      if (keepSignedIn) localStorage.setItem(LAST_EMAIL_KEY, email);
+      else localStorage.removeItem(LAST_EMAIL_KEY);
+    } catch {}
   } catch (err) {
     authError.textContent = err.message || "Sign-in failed.";
   } finally {

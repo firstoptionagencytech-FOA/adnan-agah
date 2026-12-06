@@ -85,7 +85,18 @@ button {
   flex: none;
 }
 
-/* ---------------- AUTH SPLIT SCREEN ---------------- */
+/* ---------------- AUTH CARD & SESSION CHECK ---------------- */
+.auth-checking {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
 .auth-screen {
   min-height: 100dvh;
   display: grid;
@@ -93,10 +104,8 @@ button {
   padding: 20px;
 }
 
-.auth-shell {
-  width: min(920px, 100%);
-  display: grid;
-  grid-template-columns: 1.05fr 0.95fr;
+.auth-card {
+  width: min(430px, 100%);
   background: var(--ivory-card);
   border: 1px solid var(--line);
   border-radius: 22px;
@@ -104,20 +113,16 @@ button {
   box-shadow: var(--shadow-2);
 }
 
-.auth-brand-panel {
+.auth-card-top {
   background: linear-gradient(160deg, var(--forest) 0%, var(--forest-deep) 100%);
   color: var(--ivory);
-  padding: clamp(28px, 4vw, 44px);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 20px;
+  padding: 20px 28px;
 }
 
 .auth-badge-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .auth-badge-row .adm-badge {
@@ -126,8 +131,10 @@ button {
 }
 
 .auth-brand-name {
+  margin: 0;
   font-family: var(--font-display);
   font-weight: 700;
+  font-size: 1rem;
   letter-spacing: 0.01em;
 }
 
@@ -135,61 +142,54 @@ button {
   color: var(--accent);
 }
 
-.auth-hero-title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: clamp(1.55rem, 2.5vw, 2.05rem);
-  line-height: 1.08;
-  letter-spacing: -0.03em;
-}
-
-.auth-hero-sub {
-  margin: 0;
-  font-size: 0.9rem;
+.auth-brand-sub {
+  margin: 2px 0 0;
+  font-size: 0.76rem;
   color: var(--ivory-2);
 }
 
-.auth-feature-list {
-  display: grid;
-  gap: 8px;
-  padding-top: 16px;
-  border-top: 1px solid var(--forest-line);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--accent);
-}
-
 .auth-form-panel {
-  padding: clamp(26px, 4vw, 44px);
+  padding: 26px 28px 28px;
   display: flex;
   flex-direction: column;
-  justify-content: center;
 }
 
 .auth-kicker {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   font-weight: 700;
   color: var(--olive);
 }
 
 .auth-form-title {
-  margin: 4px 0;
+  margin: 4px 0 18px;
   font-family: var(--font-display);
   font-weight: 800;
   font-size: 1.45rem;
-}
-
-.auth-form-sub {
-  margin: 0 0 18px;
-  font-size: 0.85rem;
-  color: var(--ink-2);
+  line-height: 1.15;
 }
 
 .adm-form {
   display: grid;
   gap: 14px;
+}
+
+.auth-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer;
+  user-select: none;
+}
+
+.auth-remember input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--forest);
+  cursor: pointer;
 }
 
 .adm-field {
@@ -1420,10 +1420,6 @@ button {
 }
 
 @media (max-width: 720px) {
-  .auth-shell {
-    grid-template-columns: 1fr;
-  }
-
   .topbar-right {
     flex-wrap: wrap;
     width: 100%;
