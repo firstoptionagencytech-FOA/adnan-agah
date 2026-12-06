@@ -935,19 +935,69 @@ button {
 
 .sched-chip {
   min-height: 36px;
-  padding: 0 12px;
-  border-radius: 9999px;
+  padding: 5px 12px;
+  border-radius: 12px;
   border: 1.5px solid var(--line-strong);
   background: var(--ivory);
   color: var(--ink);
   font-size: 0.76rem;
   font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+  gap: 1px;
+  text-align: center;
+}
+
+.sched-chip-sub {
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: var(--olive);
 }
 
 .sched-chip.is-active {
   background: var(--forest);
   border-color: var(--forest);
   color: var(--accent);
+}
+
+.sched-chip.is-active .sched-chip-sub {
+  color: var(--ivory-2);
+}
+
+.sched-chip.is-before-min {
+  opacity: 0.42;
+  border-style: dashed;
+}
+
+.sched-region-box {
+  background: var(--ivory);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: grid;
+  gap: 14px;
+}
+
+.sched-region-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sched-region-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sched-ist-preview,
+.sched-region-summary {
+  margin: 2px 0 0;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--olive);
 }
 
 .sched-feedback {

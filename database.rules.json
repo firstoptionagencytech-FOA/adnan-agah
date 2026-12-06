@@ -13,6 +13,16 @@
         "$idx": {
           ".validate": "newData.isString() && newData.val().matches(/^\\d{2}:\\d{2}$/)"
         }
+      },
+      "regionSchedules": {
+        "$region": {
+          ".validate": "($region == 'india' || $region == 'dubai' || $region == 'europe') && newData.hasChildren(['timezone', 'minLocalTime', 'slots']) && newData.child('timezone').isString() && newData.child('timezone').val().length <= 64 && newData.child('minLocalTime').isString() && newData.child('minLocalTime').val().matches(/^\\d{2}:\\d{2}$/)",
+          "slots": {
+            "$idx": {
+              ".validate": "newData.isString() && newData.val().matches(/^\\d{2}:\\d{2}$/)"
+            }
+          }
+        }
       }
     },
     "bookedSlots": {

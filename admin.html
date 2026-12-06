@@ -330,7 +330,7 @@
 
               <div class="sched-controls-grid">
                 <div class="adm-field">
-                  <label for="admHomeTzSelect">Your Home Timezone</label>
+                  <label for="admHomeTzSelect">Your Home Timezone (India Base)</label>
                   <select id="admHomeTzSelect" class="adm-select"></select>
                 </div>
 
@@ -344,14 +344,6 @@
                     <option value="24">24 hours (1 day ahead)</option>
                   </select>
                 </div>
-
-                <div class="adm-field sched-span-2">
-                  <label for="admCustomSlotInput">Add Custom Time Slot (Home Timezone)</label>
-                  <div class="sched-add-row">
-                    <input id="admCustomSlotInput" type="time" value="19:00">
-                    <button type="button" class="adm-btn adm-btn-outline" id="addCustomSlotBtn">+ Add Slot</button>
-                  </div>
-                </div>
               </div>
 
               <div class="adm-field">
@@ -359,9 +351,55 @@
                 <div class="chip-grid" id="schedDaysRow"></div>
               </div>
 
-              <div class="adm-field">
-                <span class="adm-lbl">Active Call Slots</span>
-                <div class="chip-grid" id="schedSlotsRow"></div>
+              <div class="sched-region-box">
+                <div class="sched-region-head">
+                  <div>
+                    <span class="adm-lbl">Client Region Schedules (Controlled Strictly From Here)</span>
+                    <p class="panel-sub" id="schedRegionHint">Configure exact slots for each region. Visitors on the landing page see only what you select here.</p>
+                  </div>
+                  <div class="sched-region-tabs" role="tablist" aria-label="Choose region schedule">
+                    <button type="button" class="filter-chip is-active" data-sched-region="india">India / Global</button>
+                    <button type="button" class="filter-chip" data-sched-region="dubai">Dubai / UAE</button>
+                    <button type="button" class="filter-chip" data-sched-region="europe">Europe / UK</button>
+                  </div>
+                </div>
+
+                <div class="sched-controls-grid">
+                  <div class="adm-field" id="admRegionTzField" hidden>
+                    <label for="admRegionTzSelect">Region Reference Timezone</label>
+                    <select id="admRegionTzSelect" class="adm-select">
+                      <option value="Europe/London">UK / Ireland (GMT/BST · Europe/London)</option>
+                      <option value="Europe/Paris">Central Europe (CET/CEST · Europe/Paris)</option>
+                    </select>
+                  </div>
+
+                  <div class="adm-field">
+                    <label for="admMinLocalSelect">Earliest Client Local Time</label>
+                    <select id="admMinLocalSelect" class="adm-select">
+                      <option value="00:00">Any time</option>
+                      <option value="08:00">08:00 AM onwards</option>
+                      <option value="09:00">09:00 AM onwards (Morning+)</option>
+                      <option value="10:00">10:00 AM onwards</option>
+                      <option value="11:00">11:00 AM onwards</option>
+                      <option value="12:00">12:00 PM onwards</option>
+                    </select>
+                  </div>
+
+                  <div class="adm-field">
+                    <label for="admCustomSlotInput">Add Custom Slot (Client Local Time)</label>
+                    <div class="sched-add-row">
+                      <input id="admCustomSlotInput" type="time" value="09:30">
+                      <button type="button" class="adm-btn adm-btn-outline" id="addCustomSlotBtn">+ Add Slot</button>
+                    </div>
+                    <span class="sched-ist-preview" id="admCustomSlotIstPreview"></span>
+                  </div>
+                </div>
+
+                <div class="adm-field">
+                  <span class="adm-lbl" id="schedSlotsLabel">Active Call Slots (Client Time &rarr; Your Indian Time)</span>
+                  <div class="chip-grid" id="schedSlotsRow"></div>
+                  <p class="sched-region-summary" id="schedLiveSummary"></p>
+                </div>
               </div>
 
               <p class="sched-feedback" id="schedFeedback" aria-live="polite"></p>
