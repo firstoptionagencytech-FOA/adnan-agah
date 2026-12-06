@@ -320,6 +320,7 @@ initAnalytics();
   var state = {
     step: 1,
     visitorTz: detectedTz,
+    userPickedTz: false,
     selectedDayISO: "",
     selectedSlotKey: "",
     lastBooking: null
@@ -397,6 +398,7 @@ initAnalytics();
         highestStep: Math.max(draftState.highestStep, state.step),
         step: state.step <= 3 ? state.step : 1,
         visitorTz: state.visitorTz,
+        userPickedTz: state.userPickedTz,
         selectedDayISO: state.selectedDayISO,
         selectedSlotKey: state.selectedSlotKey,
         fields: fields,
@@ -428,7 +430,10 @@ initAnalytics();
       if (typeof saved.highestStep === "number") {
         draftState.highestStep = Math.max(1, Math.min(3, saved.highestStep));
       }
-      if (saved.visitorTz) state.visitorTz = saved.visitorTz;
+      if (saved.visitorTz) {
+        state.visitorTz = saved.visitorTz;
+        if (saved.userPickedTz) state.userPickedTz = true;
+      }
       if (saved.selectedDayISO) state.selectedDayISO = saved.selectedDayISO;
       if (saved.selectedSlotKey) state.selectedSlotKey = saved.selectedSlotKey;
 
@@ -597,6 +602,7 @@ initAnalytics();
     visitorTzSelect.value = state.visitorTz;
     visitorTzSelect.addEventListener("change", function () {
       state.visitorTz = visitorTzSelect.value || detectedTz;
+      state.userPickedTz = true;
       setError("bookingErr", "");
       renderCalendarUI();
       scheduleDraftSave(250);
@@ -690,6 +696,19 @@ initAnalytics();
     onValue(ref(db, "availability"), function (snap) {
       if (snap.exists() && snap.val()) {
         availabilityConfig = snap.val();
+        var defTz = availabilityConfig.defaultVisitorTimezone;
+        if (!state.userPickedTz) {
+          var targetTz = (defTz && defTz !== "auto") ? defTz : detectedTz;
+          if (seenTz && !seenTz[targetTz] && visitorTzSelect) {
+            seenTz[targetTz] = true;
+            var extraOpt = document.createElement("option");
+            extraOpt.value = targetTz;
+            extraOpt.textContent = targetTz.replace(/_/g, " ");
+            visitorTzSelect.appendChild(extraOpt);
+          }
+          state.visitorTz = targetTz;
+          if (visitorTzSelect) visitorTzSelect.value = targetTz;
+        }
       }
       if (!submittingSlotKey) renderCalendarUI();
     }, function () {

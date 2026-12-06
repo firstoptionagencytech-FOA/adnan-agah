@@ -5,6 +5,7 @@ import {
   ALL_PRESET_SLOTS_24H,
   normalizeAvailability,
   format24hTo12h,
+  convertAdminSlotToRegion,
   getPartsInTimezone,
   pad2
 } from "./availability-utils.js";
@@ -78,6 +79,7 @@ const crmMobileCards = document.getElementById("crmMobileCards");
 const filterChips = Array.from(document.querySelectorAll(".filter-chip[data-filter]"));
 
 const admHomeTzSelect = document.getElementById("admHomeTzSelect");
+const admDefaultVisitorTzSelect = document.getElementById("admDefaultVisitorTzSelect");
 const admLeadHoursSelect = document.getElementById("admLeadHoursSelect");
 const admCustomSlotInput = document.getElementById("admCustomSlotInput");
 const addCustomSlotBtn = document.getElementById("addCustomSlotBtn");
@@ -292,6 +294,24 @@ PRESET_TIMEZONES.forEach((tz) => {
   admHomeTzSelect.appendChild(opt);
 });
 
+if (admDefaultVisitorTzSelect) {
+  const autoOpt = document.createElement("option");
+  autoOpt.value = "auto";
+  autoOpt.textContent = "Auto-detect visitor's device";
+  admDefaultVisitorTzSelect.appendChild(autoOpt);
+  PRESET_TIMEZONES.forEach((tz) => {
+    const opt = document.createElement("option");
+    opt.value = tz.id;
+    opt.textContent = tz.label;
+    admDefaultVisitorTzSelect.appendChild(opt);
+  });
+  admDefaultVisitorTzSelect.addEventListener("change", () => {
+    draftAvailability.defaultVisitorTimezone = admDefaultVisitorTzSelect.value || "auto";
+    markScheduleDirty();
+    renderScheduleEditor({ skipNormalize: true });
+  });
+}
+
 function setScheduleFeedback(msg, isError) {
   if (!schedFeedback) return;
   schedFeedback.textContent = msg || "";
@@ -362,6 +382,7 @@ saveSchedBtn.addEventListener("click", async () => {
     const clean = normalizeAvailability(draftAvailability);
     await set(ref(db, "availability"), {
       adminTimezone: clean.adminTimezone,
+      defaultVisitorTimezone: clean.defaultVisitorTimezone,
       activeDays: clean.activeDays,
       slots: clean.slots,
       minLeadHours: clean.minLeadHours
@@ -384,13 +405,20 @@ function renderScheduleEditor(opts) {
     draftAvailability = normalizeAvailability(draftAvailability);
   }
   const adminTz = draftAvailability.adminTimezone || DEFAULT_AVAILABILITY.adminTimezone;
+  const defVisitorTz = draftAvailability.defaultVisitorTimezone || "auto";
   admHomeTzSelect.value = adminTz;
+  if (admDefaultVisitorTzSelect) {
+    admDefaultVisitorTzSelect.value = defVisitorTz;
+  }
   admLeadHoursSelect.value = String(draftAvailability.minLeadHours);
   sbTzLabel.textContent = "Base: " + liveAvailability.adminTimezone;
   kpiBaseTzFoot.textContent = "Base: " + liveAvailability.adminTimezone;
 
   if (schedSlotsLabel) {
-    schedSlotsLabel.textContent = "Active Call Slots (India / " + adminTz.split("/").pop() + " Time)";
+    const showDual = defVisitorTz !== "auto" && defVisitorTz !== adminTz;
+    schedSlotsLabel.textContent = showDual
+      ? "Active Call Slots (India Time → Default: " + defVisitorTz.split("/").pop().replace(/_/g, " ") + ")"
+      : "Active Call Slots (India / " + adminTz.split("/").pop() + " Time)";
   }
 
   schedDaysRow.innerHTML = "";
@@ -414,6 +442,8 @@ function renderScheduleEditor(opts) {
 
   const currentSlots = Array.isArray(draftAvailability.slots) ? draftAvailability.slots : [];
   const allChoices = Array.from(new Set(ALL_PRESET_SLOTS_24H.concat(currentSlots))).sort();
+  const showDualChip = defVisitorTz !== "auto" && defVisitorTz !== adminTz;
+  const defTzShort = defVisitorTz.split("/").pop().replace(/_/g, " ");
   schedSlotsRow.innerHTML = "";
   allChoices.forEach((time24) => {
     const active = currentSlots.includes(time24);
@@ -421,7 +451,16 @@ function renderScheduleEditor(opts) {
     btn.type = "button";
     btn.className = "sched-chip" + (active ? " is-active" : "");
     btn.setAttribute("aria-pressed", active ? "true" : "false");
-    btn.textContent = format24hTo12h(time24);
+    const mainSpan = document.createElement("span");
+    mainSpan.textContent = format24hTo12h(time24);
+    btn.appendChild(mainSpan);
+    if (showDualChip) {
+      const conv = convertAdminSlotToRegion(time24, adminTz, defVisitorTz);
+      const subSpan = document.createElement("span");
+      subSpan.className = "sched-chip-sub";
+      subSpan.textContent = conv.time12 + conv.dayShift + " " + defTzShort;
+      btn.appendChild(subSpan);
+    }
     btn.addEventListener("click", () => {
       draftAvailability.slots = active
         ? currentSlots.filter((s) => s !== time24)
@@ -525,8 +564,9 @@ function createCalendarMeetingCard(item) {
   sub1.textContent = infoParts.join(" · ") || "No extra details";
 
   const sub2 = document.createElement("span");
-  sub2.className = "cal-meeting-sub";
-  sub2.textContent = "Client: " + (lead.dateLabel || "—") + " · " + (lead.timeSlot || "—") + " (" + (lead.timezone || "N/A") + ")";
+  sub2.className = "cal-client-badge";
+  const clientTzShort = (lead.timezone || "N/A").split("/").pop().replace(/_/g, " ");
+  sub2.textContent = "Client (" + clientTzShort + "): " + (lead.dateLabel || "—") + " · " + (lead.timeSlot || "—");
 
   body.appendChild(top);
   body.appendChild(sub1);
@@ -554,7 +594,7 @@ function renderMeetingsCalendar() {
   }
 
   if (calTzSub) {
-    calTzSub.textContent = "All scheduled calls arranged by date & time (" + liveAvailability.adminTimezone + ").";
+    calTzSub.textContent = "Left badge: your India time (" + liveAvailability.adminTimezone + ") · Pill: client's region & local time.";
   }
 
   const meetings = getCalendarMeetings();

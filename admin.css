@@ -1255,6 +1255,24 @@ button {
   text-overflow: ellipsis;
 }
 
+.cal-client-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 2px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: var(--ivory-card);
+  border: 1px solid var(--line-strong);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .cal-meeting-arrow {
   font-size: 0.78rem;
   font-weight: 800;

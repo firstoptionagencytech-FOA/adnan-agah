@@ -1,5 +1,6 @@
 export const DEFAULT_AVAILABILITY = {
   adminTimezone: "Asia/Kolkata",
+  defaultVisitorTimezone: "auto",
   activeDays: [1, 2, 3, 4, 5],
   slots: ["10:00", "11:30", "14:00", "15:30", "17:00", "18:30"],
   minLeadHours: 2
@@ -151,7 +152,10 @@ export function convertAdminSlotToRegion(time24, adminTz, regionTz) {
   const regTime24 = pad2(regParts.hour) + ":" + pad2(regParts.minute);
   return {
     time24: regTime24,
-    time12: format24hTo12h(regTime24)
+    time12: format24hTo12h(regTime24),
+    dayShift: regParts.day !== p.day || regParts.month !== p.month || regParts.year !== p.year
+      ? (utcDate.getTime() < zonedWallClockToUtcDate(dateISO, "00:00", regionTz).getTime() ? " (-1d)" : " (+1d)")
+      : ""
   };
 }
 
@@ -160,6 +164,10 @@ export function normalizeAvailability(raw) {
   const adminTimezone = typeof src.adminTimezone === "string" && src.adminTimezone.trim()
     ? src.adminTimezone.trim()
     : DEFAULT_AVAILABILITY.adminTimezone;
+
+  const defaultVisitorTimezone = typeof src.defaultVisitorTimezone === "string" && src.defaultVisitorTimezone.trim()
+    ? src.defaultVisitorTimezone.trim()
+    : DEFAULT_AVAILABILITY.defaultVisitorTimezone;
 
   let activeDays = Array.isArray(src.activeDays)
     ? src.activeDays.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
@@ -178,6 +186,7 @@ export function normalizeAvailability(raw) {
 
   return {
     adminTimezone,
+    defaultVisitorTimezone,
     activeDays,
     slots,
     minLeadHours
