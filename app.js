@@ -1039,6 +1039,12 @@ initAnalytics();
       setStep(4);
       submittingSlotKey = "";
       renderCalendarUI();
+      try {
+        if (typeof window.fbq === "function") {
+          window.fbq("track", "Lead");
+          window.fbq("track", "Schedule");
+        }
+      } catch {}
       playBookingSuccessChime();
       launchCelebrationConfetti();
     });
