@@ -1,12 +1,11 @@
 import { db, auth } from "./firebase-config.js";
 import {
   DEFAULT_AVAILABILITY,
-  REGION_META,
   PRESET_TIMEZONES,
   ALL_PRESET_SLOTS_24H,
   normalizeAvailability,
   format24hTo12h,
-  convertRegionSlotToAdmin,
+  convertAdminSlotToRegion,
   getPartsInTimezone,
   pad2
 } from "./availability-utils.js";
@@ -81,14 +80,9 @@ const filterChips = Array.from(document.querySelectorAll(".filter-chip[data-filt
 
 const admHomeTzSelect = document.getElementById("admHomeTzSelect");
 const admLeadHoursSelect = document.getElementById("admLeadHoursSelect");
-const admRegionTzField = document.getElementById("admRegionTzField");
-const admRegionTzSelect = document.getElementById("admRegionTzSelect");
-const admMinLocalSelect = document.getElementById("admMinLocalSelect");
+const admMorningFloorSelect = document.getElementById("admMorningFloorSelect");
 const admCustomSlotInput = document.getElementById("admCustomSlotInput");
-const admCustomSlotIstPreview = document.getElementById("admCustomSlotIstPreview");
 const addCustomSlotBtn = document.getElementById("addCustomSlotBtn");
-const schedRegionBtns = Array.from(document.querySelectorAll("[data-sched-region]"));
-const schedRegionHint = document.getElementById("schedRegionHint");
 const schedSlotsLabel = document.getElementById("schedSlotsLabel");
 const clearRegionSlotsBtn = document.getElementById("clearRegionSlotsBtn");
 const schedLiveSummary = document.getElementById("schedLiveSummary");
@@ -147,7 +141,6 @@ let allLeads = [];
 let bookedSlots = {};
 let liveAvailability = normalizeAvailability(DEFAULT_AVAILABILITY);
 let draftAvailability = normalizeAvailability(DEFAULT_AVAILABILITY);
-let activeSchedRegion = "india";
 let hasUnsavedScheduleDraft = false;
 let activeFilter = "all";
 let searchQuery = "";
@@ -313,40 +306,8 @@ function markScheduleDirty() {
   setScheduleFeedback("Unsaved changes — click Save Schedule to publish.", false);
 }
 
-function getActiveRegionConfig() {
-  if (!draftAvailability.regionSchedules) {
-    draftAvailability = normalizeAvailability(draftAvailability);
-  }
-  return draftAvailability.regionSchedules[activeSchedRegion] || draftAvailability.regionSchedules.india;
-}
-
-function getActiveRegionTimezone() {
-  if (activeSchedRegion === "india") return draftAvailability.adminTimezone;
-  return getActiveRegionConfig().timezone || REGION_META[activeSchedRegion].defaultTz;
-}
-
-function updateCustomSlotIstPreview() {
-  if (!admCustomSlotIstPreview || !admCustomSlotInput) return;
-  const val = (admCustomSlotInput.value || "").trim();
-  if (!/^\d{2}:\d{2}$/.test(val)) {
-    admCustomSlotIstPreview.textContent = "";
-    return;
-  }
-  const regionTz = getActiveRegionTimezone();
-  const adminTz = draftAvailability.adminTimezone;
-  if (regionTz === adminTz) {
-    admCustomSlotIstPreview.textContent = "Home time: " + format24hTo12h(val) + " (" + adminTz.split("/").pop() + ")";
-    return;
-  }
-  const conv = convertRegionSlotToAdmin(val, regionTz, adminTz);
-  admCustomSlotIstPreview.textContent = format24hTo12h(val) + " client time = " + conv.adminTime12 + conv.dayShift + " (" + adminTz.split("/").pop() + ")";
-}
-
 admHomeTzSelect.addEventListener("change", () => {
   draftAvailability.adminTimezone = admHomeTzSelect.value;
-  if (draftAvailability.regionSchedules && draftAvailability.regionSchedules.india) {
-    draftAvailability.regionSchedules.india.timezone = admHomeTzSelect.value;
-  }
   markScheduleDirty();
   renderScheduleEditor({ skipNormalize: true });
 });
@@ -356,35 +317,13 @@ admLeadHoursSelect.addEventListener("change", () => {
   markScheduleDirty();
 });
 
-if (admRegionTzSelect) {
-  admRegionTzSelect.addEventListener("change", () => {
-    const reg = getActiveRegionConfig();
-    reg.timezone = admRegionTzSelect.value;
+if (admMorningFloorSelect) {
+  admMorningFloorSelect.addEventListener("change", () => {
+    draftAvailability.clientMinMorningTime = admMorningFloorSelect.value || "00:00";
     markScheduleDirty();
     renderScheduleEditor({ skipNormalize: true });
   });
 }
-
-if (admMinLocalSelect) {
-  admMinLocalSelect.addEventListener("change", () => {
-    const reg = getActiveRegionConfig();
-    reg.minLocalTime = admMinLocalSelect.value || "00:00";
-    markScheduleDirty();
-    renderScheduleEditor({ skipNormalize: true });
-  });
-}
-
-if (admCustomSlotInput) {
-  admCustomSlotInput.addEventListener("input", updateCustomSlotIstPreview);
-  admCustomSlotInput.addEventListener("change", updateCustomSlotIstPreview);
-}
-
-schedRegionBtns.forEach((btn) => {
-  btn.addEventListener("click", () => {
-    activeSchedRegion = btn.getAttribute("data-sched-region") || "india";
-    renderScheduleEditor({ skipNormalize: hasUnsavedScheduleDraft });
-  });
-});
 
 addCustomSlotBtn.addEventListener("click", () => {
   const val = (admCustomSlotInput.value || "").trim();
@@ -392,57 +331,38 @@ addCustomSlotBtn.addEventListener("click", () => {
     setScheduleFeedback("Please pick a valid HH:MM time first.", true);
     return;
   }
-  const reg = getActiveRegionConfig();
-  if (reg.minLocalTime && val < reg.minLocalTime) {
-    const errMsg = format24hTo12h(val) + " is earlier than your " + format24hTo12h(reg.minLocalTime) + " minimum for this region.";
-    setScheduleFeedback(errMsg, true);
-    showAdminToast(errMsg, true);
-    return;
-  }
-  if (!reg.slots.includes(val)) {
-    reg.slots.push(val);
-    reg.slots.sort();
-    if (activeSchedRegion === "india") {
-      draftAvailability.slots = reg.slots.slice();
-    }
+  if (!Array.isArray(draftAvailability.slots)) draftAvailability.slots = [];
+  if (!draftAvailability.slots.includes(val)) {
+    draftAvailability.slots.push(val);
+    draftAvailability.slots.sort();
     markScheduleDirty();
     showAdminToast("Added " + format24hTo12h(val) + " — click Save Schedule to publish.", false);
   } else {
-    showAdminToast(format24hTo12h(val) + " is already selected for this region.", false);
+    showAdminToast(format24hTo12h(val) + " is already selected.", false);
   }
   renderScheduleEditor({ skipNormalize: hasUnsavedScheduleDraft });
 });
 
 if (clearRegionSlotsBtn) {
   clearRegionSlotsBtn.addEventListener("click", () => {
-    const reg = getActiveRegionConfig();
-    reg.slots = [];
-    if (activeSchedRegion === "india") {
-      draftAvailability.slots = [];
-    }
+    draftAvailability.slots = [];
     markScheduleDirty();
     renderScheduleEditor({ skipNormalize: true });
-    showAdminToast("Cleared! Now click the exact slots you want, then Save Schedule.", false);
+    showAdminToast("Cleared! Tap the exact slots you want, then Save Schedule.", false);
   });
 }
 
 saveSchedBtn.addEventListener("click", async () => {
-  for (const rKey of ["india", "dubai", "europe"]) {
-    const rCfg = draftAvailability.regionSchedules && draftAvailability.regionSchedules[rKey];
-    const rMin = (rCfg && rCfg.minLocalTime) || "00:00";
-    if (!rCfg || !Array.isArray(rCfg.slots) || !rCfg.slots.some((s) => s >= rMin)) {
-      activeSchedRegion = rKey;
-      renderScheduleEditor({ skipNormalize: true });
-      const errMsg = "Please select at least 1 time slot for " + (REGION_META[rKey]?.label || rKey) + " before saving.";
-      setScheduleFeedback(errMsg, true);
-      showAdminToast(errMsg, true);
-      return;
-    }
+  if (!Array.isArray(draftAvailability.slots) || !draftAvailability.slots.length) {
+    const errMsg = "Please select at least 1 time slot before saving.";
+    setScheduleFeedback(errMsg, true);
+    showAdminToast(errMsg, true);
+    return;
   }
   const ok = await openConfirmDialog({
     kicker: "Publish Schedule",
     title: "Save & Publish Timings?",
-    message: "Your selected working days and slots for India, Dubai & Europe will go live on the booking page right away.",
+    message: "Visitors worldwide will see only these " + draftAvailability.slots.length + " selected slots converted to their local timezone.",
     confirmLabel: "Yes, Save & Publish"
   });
   if (!ok) return;
@@ -456,10 +376,10 @@ saveSchedBtn.addEventListener("click", async () => {
       activeDays: clean.activeDays,
       slots: clean.slots,
       minLeadHours: clean.minLeadHours,
-      regionSchedules: clean.regionSchedules
+      clientMinMorningTime: clean.clientMinMorningTime
     });
     hasUnsavedScheduleDraft = false;
-    setScheduleFeedback("Saved! India, Dubai, and Europe visitors now see these exact timings live.", false);
+    setScheduleFeedback("Saved! Visitors worldwide now see these exact timings live.", false);
     showAdminToast("Schedule saved & live on landing page!", false);
   } catch (err) {
     const uidHint = auth.currentUser ? " (UID: " + auth.currentUser.uid + ")" : "";
@@ -475,10 +395,18 @@ function renderScheduleEditor(opts) {
   if (!opts || !opts.skipNormalize) {
     draftAvailability = normalizeAvailability(draftAvailability);
   }
-  admHomeTzSelect.value = draftAvailability.adminTimezone;
+  const adminTz = draftAvailability.adminTimezone || DEFAULT_AVAILABILITY.adminTimezone;
+  admHomeTzSelect.value = adminTz;
   admLeadHoursSelect.value = String(draftAvailability.minLeadHours);
+  if (admMorningFloorSelect) {
+    admMorningFloorSelect.value = draftAvailability.clientMinMorningTime || "09:00";
+  }
   sbTzLabel.textContent = "Base: " + liveAvailability.adminTimezone;
   kpiBaseTzFoot.textContent = "Base: " + liveAvailability.adminTimezone;
+
+  if (schedSlotsLabel) {
+    schedSlotsLabel.textContent = "Active Call Slots (" + adminTz.split("/").pop() + " Time)";
+  }
 
   schedDaysRow.innerHTML = "";
   DAY_NAMES.forEach((lbl, dow) => {
@@ -494,80 +422,25 @@ function renderScheduleEditor(opts) {
         ? draftAvailability.activeDays.filter((d) => d !== dow)
         : draftAvailability.activeDays.concat(dow).sort((a, b) => a - b);
       markScheduleDirty();
-      renderScheduleEditor();
+      renderScheduleEditor({ skipNormalize: hasUnsavedScheduleDraft });
     });
     schedDaysRow.appendChild(btn);
   });
 
-  schedRegionBtns.forEach((b) => {
-    const rId = b.getAttribute("data-sched-region");
-    b.classList.toggle("is-active", rId === activeSchedRegion);
-    const rCfg = draftAvailability.regionSchedules && draftAvailability.regionSchedules[rId];
-    if (rCfg && REGION_META[rId]) {
-      const rMin = rCfg.minLocalTime || "00:00";
-      const count = (rCfg.slots || []).filter((s) => s >= rMin).length;
-      b.textContent = REGION_META[rId].label + " (" + count + ")";
-    }
-  });
-
-  const regCfg = getActiveRegionConfig();
-  const regionTz = getActiveRegionTimezone();
-  const adminTz = draftAvailability.adminTimezone;
-  const meta = REGION_META[activeSchedRegion] || REGION_META.india;
-
-  if (admRegionTzField) admRegionTzField.hidden = activeSchedRegion !== "europe";
-  if (admRegionTzSelect && activeSchedRegion === "europe") {
-    admRegionTzSelect.value = regCfg.timezone === "Europe/Paris" ? "Europe/Paris" : "Europe/London";
-  }
-  if (admMinLocalSelect) {
-    admMinLocalSelect.value = regCfg.minLocalTime || "09:00";
-  }
-  if (schedRegionHint) {
-    schedRegionHint.textContent = activeSchedRegion === "india"
-      ? "India & Global fallback schedule (" + adminTz + "). Visitors outside Dubai/Europe convert from these slots."
-      : meta.label + " schedule (" + regionTz + "). Shows client time and your equivalent " + adminTz.split("/").pop() + " time.";
-  }
-  if (schedSlotsLabel) {
-    schedSlotsLabel.textContent = activeSchedRegion === "india"
-      ? "Active Call Slots (" + adminTz.split("/").pop() + " Time)"
-      : "Active Call Slots (" + meta.label + " Client Time → " + adminTz.split("/").pop() + " Time)";
-  }
-
-  updateCustomSlotIstPreview();
-
-  const allChoices = Array.from(new Set(ALL_PRESET_SLOTS_24H.concat(regCfg.slots))).sort();
-  const minTime = regCfg.minLocalTime || "00:00";
+  const currentSlots = Array.isArray(draftAvailability.slots) ? draftAvailability.slots : [];
+  const allChoices = Array.from(new Set(ALL_PRESET_SLOTS_24H.concat(currentSlots))).sort();
   schedSlotsRow.innerHTML = "";
   allChoices.forEach((time24) => {
-    const isBeforeMin = time24 < minTime;
-    const active = !isBeforeMin && regCfg.slots.includes(time24);
+    const active = currentSlots.includes(time24);
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "sched-chip" + (active ? " is-active" : "") + (isBeforeMin ? " is-before-min" : "");
+    btn.className = "sched-chip" + (active ? " is-active" : "");
     btn.setAttribute("aria-pressed", active ? "true" : "false");
-    btn.disabled = isBeforeMin;
-
-    const mainSpan = document.createElement("span");
-    mainSpan.textContent = format24hTo12h(time24);
-    btn.appendChild(mainSpan);
-
-    if (regionTz !== adminTz) {
-      const conv = convertRegionSlotToAdmin(time24, regionTz, adminTz);
-      const subSpan = document.createElement("span");
-      subSpan.className = "sched-chip-sub";
-      const adminShort = adminTz === "Asia/Kolkata" ? " IST" : " " + adminTz.split("/").pop().replace(/_/g, " ");
-      subSpan.textContent = conv.adminTime12 + conv.dayShift + adminShort;
-      btn.appendChild(subSpan);
-    }
-
+    btn.textContent = format24hTo12h(time24);
     btn.addEventListener("click", () => {
-      if (isBeforeMin) return;
-      regCfg.slots = active
-        ? regCfg.slots.filter((s) => s !== time24)
-        : regCfg.slots.concat(time24).sort();
-      if (activeSchedRegion === "india") {
-        draftAvailability.slots = regCfg.slots.slice();
-      }
+      draftAvailability.slots = active
+        ? currentSlots.filter((s) => s !== time24)
+        : currentSlots.concat(time24).sort();
       markScheduleDirty();
       renderScheduleEditor({ skipNormalize: true });
     });
@@ -575,19 +448,27 @@ function renderScheduleEditor(opts) {
   });
 
   if (schedLiveSummary) {
-    const activeVisible = regCfg.slots.filter((s) => s >= minTime);
-    if (!activeVisible.length) {
-      schedLiveSummary.textContent = "No slots >= " + format24hTo12h(minTime) + " selected for " + meta.label + ".";
+    if (!currentSlots.length) {
+      schedLiveSummary.textContent = "No slots selected — pick at least 1 time slot above.";
     } else {
-      const first = activeVisible[0];
-      const last = activeVisible[activeVisible.length - 1];
-      if (regionTz === adminTz) {
-        schedLiveSummary.textContent = activeVisible.length + " slots live for " + meta.label + ": " + format24hTo12h(first) + " to " + format24hTo12h(last) + " (" + adminTz + ").";
-      } else {
-        const cFirst = convertRegionSlotToAdmin(first, regionTz, adminTz);
-        const cLast = convertRegionSlotToAdmin(last, regionTz, adminTz);
-        schedLiveSummary.textContent = activeVisible.length + " slots live for " + meta.label + ": " + format24hTo12h(first) + "–" + format24hTo12h(last) + " client time (" + cFirst.adminTime12 + "–" + cLast.adminTime12 + cLast.dayShift + " IST).";
-      }
+      const floor = draftAvailability.clientMinMorningTime || "09:00";
+      const useFloor = floor !== "00:00";
+      const dubaiTimes = currentSlots
+        .map((t) => convertAdminSlotToRegion(t, adminTz, "Asia/Dubai"))
+        .filter((c) => !useFloor || c.time24 >= floor);
+      const londonTimes = currentSlots
+        .map((t) => convertAdminSlotToRegion(t, adminTz, "Europe/London"))
+        .filter((c) => !useFloor || c.time24 >= floor);
+
+      const dTxt = dubaiTimes.length
+        ? dubaiTimes.length + " (" + dubaiTimes[0].time12 + "–" + dubaiTimes[dubaiTimes.length - 1].time12 + ")"
+        : "0 (before 9 AM)";
+      const eTxt = londonTimes.length
+        ? londonTimes.length + " (" + londonTimes[0].time12 + "–" + londonTimes[londonTimes.length - 1].time12 + ")"
+        : "0 (add 2:30 PM+ IST or turn Morning Filter Off)";
+
+      schedLiveSummary.textContent =
+        "Selected: " + currentSlots.length + " India slots · Dubai sees: " + dTxt + " · UK/Europe sees: " + eTxt;
     }
   }
 }
@@ -1004,7 +885,12 @@ function createLeadTableRow(lead, isFullTable) {
   const tdAdminTime = document.createElement("td");
   tdAdminTime.innerHTML = '<span class="td-strong"></span><span class="td-sub"></span>';
   tdAdminTime.querySelector(".td-strong").textContent = slotInfo.main;
-  tdAdminTime.querySelector(".td-sub").textContent = slotInfo.sub;
+  if (!isFullTable && lead.status !== "partial" && lead.slotKey && lead.timeSlot) {
+    const tzShort = (lead.timezone || "").split("/").pop().replace(/_/g, " ") || "Client";
+    tdAdminTime.querySelector(".td-sub").textContent = "India (" + (lead.adminTimezone || "IST").split("/").pop() + ") · Client: " + (lead.dateLabel || "") + " " + lead.timeSlot + " (" + tzShort + ")";
+  } else {
+    tdAdminTime.querySelector(".td-sub").textContent = slotInfo.sub;
+  }
 
   tr.appendChild(tdClient);
   tr.appendChild(tdBiz);
@@ -1198,7 +1084,11 @@ function renderDashboard() {
       sp.textContent = formatStatusLabel(l.status);
       const mSubParts = [l.company, l.phone, l.email, l.website].filter((v) => v && String(v).trim());
       mCard.querySelector(".td-sub").textContent = mSubParts.join(" · ") || "Partial contact";
-      mCard.querySelectorAll(".td-strong")[1].textContent = getLeadSlotDisplay(l).main;
+      const slotDisplay = getLeadSlotDisplay(l).main;
+      const clientSub = (l.status !== "partial" && l.slotKey && l.timeSlot)
+        ? " · Client: " + (l.dateLabel || "") + " " + l.timeSlot + " (" + ((l.timezone || "N/A").split("/").pop().replace(/_/g, " ")) + ")"
+        : "";
+      mCard.querySelectorAll(".td-strong")[1].textContent = slotDisplay + clientSub;
       const mBtns = mCard.querySelectorAll(".crm-row-actions button");
       mBtns[0].addEventListener("click", () => openLeadDrawer(l.id));
       if (l.status === "deleted") {

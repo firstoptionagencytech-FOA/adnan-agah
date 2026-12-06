@@ -3,29 +3,7 @@ export const DEFAULT_AVAILABILITY = {
   activeDays: [1, 2, 3, 4, 5],
   slots: ["10:00", "11:30", "14:00", "15:30", "17:00", "18:30"],
   minLeadHours: 2,
-  regionSchedules: {
-    india: {
-      timezone: "Asia/Kolkata",
-      minLocalTime: "09:00",
-      slots: ["10:00", "11:30", "14:00", "15:30", "17:00", "18:30"]
-    },
-    dubai: {
-      timezone: "Asia/Dubai",
-      minLocalTime: "09:00",
-      slots: ["09:00", "10:30", "12:00", "14:00", "15:30", "17:00", "18:30"]
-    },
-    europe: {
-      timezone: "Europe/London",
-      minLocalTime: "09:00",
-      slots: ["09:00", "10:00", "11:30", "13:00", "14:30", "16:00"]
-    }
-  }
-};
-
-export const REGION_META = {
-  india: { id: "india", label: "India / Global", defaultTz: "Asia/Kolkata" },
-  dubai: { id: "dubai", label: "Dubai / UAE", defaultTz: "Asia/Dubai" },
-  europe: { id: "europe", label: "Europe / UK", defaultTz: "Europe/London" }
+  clientMinMorningTime: "09:00"
 };
 
 export const PRESET_TIMEZONES = [
@@ -166,33 +144,16 @@ export function resolveRegionForTimezone(tz) {
   return "india";
 }
 
-export function convertRegionSlotToAdmin(time24, regionTz, adminTz) {
-  const p = getPartsInTimezone(new Date(), regionTz);
+export function convertAdminSlotToRegion(time24, adminTz, regionTz) {
+  const p = getPartsInTimezone(new Date(), adminTz);
   const dateISO = p.year + "-" + pad2(p.month) + "-" + pad2(p.day);
-  const utcDate = zonedWallClockToUtcDate(dateISO, time24, regionTz);
-  const adminParts = getPartsInTimezone(utcDate, adminTz);
-  const adminTime24 = pad2(adminParts.hour) + ":" + pad2(adminParts.minute);
+  const utcDate = zonedWallClockToUtcDate(dateISO, time24, adminTz);
+  const regParts = getPartsInTimezone(utcDate, regionTz);
+  const regTime24 = pad2(regParts.hour) + ":" + pad2(regParts.minute);
   return {
-    adminTime24,
-    adminTime12: format24hTo12h(adminTime24),
-    dayShift: adminParts.day !== p.day || adminParts.month !== p.month || adminParts.year !== p.year ? " (+1d)" : ""
+    time24: regTime24,
+    time12: format24hTo12h(regTime24)
   };
-}
-
-function normalizeRegionEntry(rawEntry, fallbackEntry, forcedTz) {
-  const src = rawEntry && typeof rawEntry === "object" ? rawEntry : {};
-  const timezone = typeof forcedTz === "string" && forcedTz.trim()
-    ? forcedTz.trim()
-    : (typeof src.timezone === "string" && src.timezone.trim() ? src.timezone.trim() : fallbackEntry.timezone);
-  const minLocalTime = typeof src.minLocalTime === "string" && /^\d{2}:\d{2}$/.test(src.minLocalTime)
-    ? src.minLocalTime
-    : (fallbackEntry.minLocalTime || "00:00");
-  let slots = Array.isArray(src.slots)
-    ? src.slots.filter((s) => typeof s === "string" && /^\d{2}:\d{2}$/.test(s))
-    : fallbackEntry.slots.slice();
-  slots = Array.from(new Set(slots)).sort();
-  if (!slots.length) slots = fallbackEntry.slots.slice();
-  return { timezone, minLocalTime, slots };
 }
 
 export function normalizeAvailability(raw) {
@@ -206,40 +167,26 @@ export function normalizeAvailability(raw) {
     : DEFAULT_AVAILABILITY.activeDays.slice();
   if (!activeDays.length) activeDays = DEFAULT_AVAILABILITY.activeDays.slice();
 
-  const rawReg = src.regionSchedules && typeof src.regionSchedules === "object" ? src.regionSchedules : {};
-  const hasExplicitIndiaSlots = Boolean(rawReg.india && Array.isArray(rawReg.india.slots) && rawReg.india.slots.length);
-  const indiaBase = normalizeRegionEntry(
-    hasExplicitIndiaSlots ? rawReg.india : { timezone: adminTimezone, slots: src.slots, minLocalTime: rawReg.india?.minLocalTime },
-    DEFAULT_AVAILABILITY.regionSchedules.india,
-    adminTimezone
-  );
-
-  let slots = hasExplicitIndiaSlots
-    ? indiaBase.slots.slice()
-    : (Array.isArray(src.slots)
-      ? src.slots.filter((s) => typeof s === "string" && /^\d{2}:\d{2}$/.test(s))
-      : indiaBase.slots.slice());
+  let slots = Array.isArray(src.slots)
+    ? src.slots.filter((s) => typeof s === "string" && /^\d{2}:\d{2}$/.test(s))
+    : DEFAULT_AVAILABILITY.slots.slice();
   slots = Array.from(new Set(slots)).sort();
-  if (!slots.length) slots = indiaBase.slots.slice();
-  indiaBase.slots = slots.slice();
-
-  const dubaiReg = normalizeRegionEntry(rawReg.dubai, DEFAULT_AVAILABILITY.regionSchedules.dubai);
-  const europeReg = normalizeRegionEntry(rawReg.europe, DEFAULT_AVAILABILITY.regionSchedules.europe);
+  if (!slots.length) slots = DEFAULT_AVAILABILITY.slots.slice();
 
   const minLeadHours = typeof src.minLeadHours === "number" && src.minLeadHours >= 0
     ? src.minLeadHours
     : DEFAULT_AVAILABILITY.minLeadHours;
+
+  const clientMinMorningTime = typeof src.clientMinMorningTime === "string" && /^\d{2}:\d{2}$/.test(src.clientMinMorningTime)
+    ? src.clientMinMorningTime
+    : DEFAULT_AVAILABILITY.clientMinMorningTime;
 
   return {
     adminTimezone,
     activeDays,
     slots,
     minLeadHours,
-    regionSchedules: {
-      india: indiaBase,
-      dubai: dubaiReg,
-      europe: europeReg
-    }
+    clientMinMorningTime
   };
 }
 
@@ -258,45 +205,40 @@ function isSlotOverlappingBooked(slotKey, utcMs, bookedMap) {
   return false;
 }
 
-/* Generates upcoming `maxDays` active days using the admin-configured schedule for `visitorTimezone` */
+/* Generates upcoming `maxDays` active days from admin's slots and converts to `visitorTimezone` */
 export function buildBookableSchedule(availabilityRaw, bookedMap, visitorTimezone, maxDays = 4) {
   const cfg = normalizeAvailability(availabilityRaw);
   const rawVisitorTz = visitorTimezone || getBrowserTimezone();
   const safeVisitorTz = rawVisitorTz === "Asia/Calcutta" ? "Asia/Kolkata" : rawVisitorTz;
   const regionId = resolveRegionForTimezone(safeVisitorTz);
-  const regionCfg = (cfg.regionSchedules && cfg.regionSchedules[regionId]) || cfg.regionSchedules.india;
-  const sourceTz = regionId === "india" ? cfg.adminTimezone : regionCfg.timezone;
-  const minLocalTime = regionCfg.minLocalTime || "00:00";
-  const activeSlots = regionCfg.slots.filter((t24) => t24 >= minLocalTime);
+  const applyMorningFloor = (regionId === "dubai" || regionId === "europe") && cfg.clientMinMorningTime && cfg.clientMinMorningTime !== "00:00";
   const minEpoch = Date.now() + cfg.minLeadHours * 3600000;
 
   const dayMap = new Map();
-  const nowParts = getPartsInTimezone(new Date(), sourceTz);
-  const startUtcNoon = Date.UTC(nowParts.year, nowParts.month - 1, nowParts.day, 12, 0, 0);
+  const nowAdminParts = getPartsInTimezone(new Date(), cfg.adminTimezone);
+  const startUtcNoon = Date.UTC(nowAdminParts.year, nowAdminParts.month - 1, nowAdminParts.day, 12, 0, 0);
 
   for (let offset = 0; offset < 21; offset++) {
     const candidateDay = new Date(startUtcNoon + offset * 86400000);
-    const srcParts = getPartsInTimezone(candidateDay, sourceTz);
-    const srcDateObj = new Date(Date.UTC(srcParts.year, srcParts.month - 1, srcParts.day));
-    const srcDow = srcDateObj.getUTCDay();
-    if (!cfg.activeDays.includes(srcDow)) continue;
+    const adminParts = getPartsInTimezone(candidateDay, cfg.adminTimezone);
+    const adminDateObj = new Date(Date.UTC(adminParts.year, adminParts.month - 1, adminParts.day));
+    const adminDow = adminDateObj.getUTCDay();
+    if (!cfg.activeDays.includes(adminDow)) continue;
 
-    const srcDateISO = srcParts.year + "-" + pad2(srcParts.month) + "-" + pad2(srcParts.day);
+    const adminDateISO = adminParts.year + "-" + pad2(adminParts.month) + "-" + pad2(adminParts.day);
 
-    activeSlots.forEach((time24) => {
-      const utcDate = zonedWallClockToUtcDate(srcDateISO, time24, sourceTz);
+    cfg.slots.forEach((time24) => {
+      const utcDate = zonedWallClockToUtcDate(adminDateISO, time24, cfg.adminTimezone);
       if (utcDate.getTime() < minEpoch) return;
 
       const visitorParts = getPartsInTimezone(utcDate, safeVisitorTz);
       const visitorTime24 = pad2(visitorParts.hour) + ":" + pad2(visitorParts.minute);
-      if ((regionId !== "india" || safeVisitorTz === sourceTz) && visitorTime24 < minLocalTime) return;
+      if (applyMorningFloor && visitorTime24 < cfg.clientMinMorningTime) return;
 
-      const adminParts = getPartsInTimezone(utcDate, cfg.adminTimezone);
-      const adminTime24 = pad2(adminParts.hour) + ":" + pad2(adminParts.minute);
       const adminFmt = formatSlotForTimezone(utcDate, cfg.adminTimezone);
       const visitorFmt = formatSlotForTimezone(utcDate, safeVisitorTz);
 
-      const slotKey = buildSlotKey(adminFmt.dateISO, adminTime24);
+      const slotKey = buildSlotKey(adminFmt.dateISO, time24);
       const isBooked = isSlotOverlappingBooked(slotKey, utcDate.getTime(), bookedMap);
 
       if (!dayMap.has(visitorFmt.dateISO)) {
@@ -321,7 +263,7 @@ export function buildBookableSchedule(availabilityRaw, bookedMap, visitorTimezon
         visitorTimezone: safeVisitorTz,
         adminDateISO: adminFmt.dateISO,
         adminDateLabel: adminFmt.dateLabel,
-        adminTime24,
+        adminTime24: time24,
         adminTime: adminFmt.timeText,
         adminTimezone: cfg.adminTimezone
       });
