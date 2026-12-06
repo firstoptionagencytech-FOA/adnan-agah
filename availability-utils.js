@@ -207,15 +207,18 @@ export function normalizeAvailability(raw) {
   if (!activeDays.length) activeDays = DEFAULT_AVAILABILITY.activeDays.slice();
 
   const rawReg = src.regionSchedules && typeof src.regionSchedules === "object" ? src.regionSchedules : {};
+  const hasExplicitIndiaSlots = Boolean(rawReg.india && Array.isArray(rawReg.india.slots) && rawReg.india.slots.length);
   const indiaBase = normalizeRegionEntry(
-    rawReg.india || { timezone: adminTimezone, slots: src.slots },
+    hasExplicitIndiaSlots ? rawReg.india : { timezone: adminTimezone, slots: src.slots, minLocalTime: rawReg.india?.minLocalTime },
     DEFAULT_AVAILABILITY.regionSchedules.india,
     adminTimezone
   );
 
-  let slots = Array.isArray(src.slots)
-    ? src.slots.filter((s) => typeof s === "string" && /^\d{2}:\d{2}$/.test(s))
-    : indiaBase.slots.slice();
+  let slots = hasExplicitIndiaSlots
+    ? indiaBase.slots.slice()
+    : (Array.isArray(src.slots)
+      ? src.slots.filter((s) => typeof s === "string" && /^\d{2}:\d{2}$/.test(s))
+      : indiaBase.slots.slice());
   slots = Array.from(new Set(slots)).sort();
   if (!slots.length) slots = indiaBase.slots.slice();
   indiaBase.slots = slots.slice();
