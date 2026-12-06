@@ -345,16 +345,8 @@
                   </select>
                 </div>
 
-                <div class="adm-field">
-                  <label for="admMorningFloorSelect">Dubai &amp; Europe Morning Filter</label>
-                  <select id="admMorningFloorSelect" class="adm-select">
-                    <option value="09:00">09:00 AM client time onwards</option>
-                    <option value="00:00">Off &mdash; Show all selected times</option>
-                  </select>
-                </div>
-
-                <div class="adm-field">
-                  <label for="admCustomSlotInput">Add Custom Time Slot (Your Time)</label>
+                <div class="adm-field sched-span-2">
+                  <label for="admCustomSlotInput">Add Custom Time Slot (Your Indian Time)</label>
                   <div class="sched-add-row">
                     <input id="admCustomSlotInput" type="time" value="19:00">
                     <button type="button" class="adm-btn adm-btn-outline" id="addCustomSlotBtn">+ Add Slot</button>
@@ -373,7 +365,6 @@
                   <button type="button" class="adm-btn adm-btn-outline adm-btn-sm" id="clearRegionSlotsBtn">Unselect All</button>
                 </div>
                 <div class="chip-grid" id="schedSlotsRow"></div>
-                <p class="sched-region-summary" id="schedLiveSummary"></p>
               </div>
 
               <p class="sched-feedback" id="schedFeedback" aria-live="polite"></p>

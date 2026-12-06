@@ -2,8 +2,7 @@ export const DEFAULT_AVAILABILITY = {
   adminTimezone: "Asia/Kolkata",
   activeDays: [1, 2, 3, 4, 5],
   slots: ["10:00", "11:30", "14:00", "15:30", "17:00", "18:30"],
-  minLeadHours: 2,
-  clientMinMorningTime: "09:00"
+  minLeadHours: 2
 };
 
 export const PRESET_TIMEZONES = [
@@ -177,16 +176,11 @@ export function normalizeAvailability(raw) {
     ? src.minLeadHours
     : DEFAULT_AVAILABILITY.minLeadHours;
 
-  const clientMinMorningTime = typeof src.clientMinMorningTime === "string" && /^\d{2}:\d{2}$/.test(src.clientMinMorningTime)
-    ? src.clientMinMorningTime
-    : DEFAULT_AVAILABILITY.clientMinMorningTime;
-
   return {
     adminTimezone,
     activeDays,
     slots,
-    minLeadHours,
-    clientMinMorningTime
+    minLeadHours
   };
 }
 
@@ -205,13 +199,11 @@ function isSlotOverlappingBooked(slotKey, utcMs, bookedMap) {
   return false;
 }
 
-/* Generates upcoming `maxDays` active days from admin's slots and converts to `visitorTimezone` */
+/* Generates upcoming `maxDays` active days from admin's Indian-time slots and converts every slot to `visitorTimezone` */
 export function buildBookableSchedule(availabilityRaw, bookedMap, visitorTimezone, maxDays = 4) {
   const cfg = normalizeAvailability(availabilityRaw);
   const rawVisitorTz = visitorTimezone || getBrowserTimezone();
   const safeVisitorTz = rawVisitorTz === "Asia/Calcutta" ? "Asia/Kolkata" : rawVisitorTz;
-  const regionId = resolveRegionForTimezone(safeVisitorTz);
-  const applyMorningFloor = (regionId === "dubai" || regionId === "europe") && cfg.clientMinMorningTime && cfg.clientMinMorningTime !== "00:00";
   const minEpoch = Date.now() + cfg.minLeadHours * 3600000;
 
   const dayMap = new Map();
@@ -230,10 +222,6 @@ export function buildBookableSchedule(availabilityRaw, bookedMap, visitorTimezon
     cfg.slots.forEach((time24) => {
       const utcDate = zonedWallClockToUtcDate(adminDateISO, time24, cfg.adminTimezone);
       if (utcDate.getTime() < minEpoch) return;
-
-      const visitorParts = getPartsInTimezone(utcDate, safeVisitorTz);
-      const visitorTime24 = pad2(visitorParts.hour) + ":" + pad2(visitorParts.minute);
-      if (applyMorningFloor && visitorTime24 < cfg.clientMinMorningTime) return;
 
       const adminFmt = formatSlotForTimezone(utcDate, cfg.adminTimezone);
       const visitorFmt = formatSlotForTimezone(utcDate, safeVisitorTz);
@@ -256,7 +244,6 @@ export function buildBookableSchedule(availabilityRaw, bookedMap, visitorTimezon
         utcISO: utcDate.toISOString(),
         utcMs: utcDate.getTime(),
         isBooked,
-        regionId,
         visitorDateISO: visitorFmt.dateISO,
         visitorDateLabel: visitorFmt.dateLabel,
         visitorTime: visitorFmt.timeText,

@@ -762,11 +762,16 @@
             </div>
           </div>
 
-          <!-- STEP 3: Compact Concierge Booking (1-Line Scrollable Days + Carded Time Slots) -->
+          <!-- STEP 3: Region-First Concierge Booking -->
           <div class="consult-step" data-step="3" hidden>
+            <div class="region-first-box">
+              <label class="survey-q" for="visitorTzSelect">1. Select your region / timezone</label>
+              <select id="visitorTzSelect" class="tz-select tz-select-full" aria-label="Select your region or timezone"></select>
+            </div>
+
             <div class="survey-group">
               <div class="slot-head-row">
-                <p class="survey-q">1. Pick a day</p>
+                <p class="survey-q">2. Pick a day &amp; time</p>
                 <div class="day-nav-arrows">
                   <button type="button" class="day-arrow-btn" id="dayScrollLeftBtn" aria-label="Scroll earlier days">&lsaquo;</button>
                   <button type="button" class="day-arrow-btn" id="dayScrollRightBtn" aria-label="Scroll more days">&rsaquo;</button>
@@ -777,11 +782,8 @@
 
             <div class="time-card-box">
               <div class="time-card-head">
-                <div>
-                  <p class="time-card-title" id="selectedDayTitle">Mon, 7 Dec</p>
-                  <span class="slot-legend" id="slotAvailabilityLabel">6 open slots</span>
-                </div>
-                <select id="visitorTzSelect" class="tz-select tz-select-compact" aria-label="Choose your local timezone"></select>
+                <p class="time-card-title" id="selectedDayTitle">Mon, 7 Dec</p>
+                <span class="slot-legend" id="slotAvailabilityLabel">6 open slots</span>
               </div>
 
               <div class="time-grid" id="timeGrid" role="radiogroup" aria-label="Available times"></div>

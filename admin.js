@@ -5,7 +5,6 @@ import {
   ALL_PRESET_SLOTS_24H,
   normalizeAvailability,
   format24hTo12h,
-  convertAdminSlotToRegion,
   getPartsInTimezone,
   pad2
 } from "./availability-utils.js";
@@ -80,12 +79,10 @@ const filterChips = Array.from(document.querySelectorAll(".filter-chip[data-filt
 
 const admHomeTzSelect = document.getElementById("admHomeTzSelect");
 const admLeadHoursSelect = document.getElementById("admLeadHoursSelect");
-const admMorningFloorSelect = document.getElementById("admMorningFloorSelect");
 const admCustomSlotInput = document.getElementById("admCustomSlotInput");
 const addCustomSlotBtn = document.getElementById("addCustomSlotBtn");
 const schedSlotsLabel = document.getElementById("schedSlotsLabel");
 const clearRegionSlotsBtn = document.getElementById("clearRegionSlotsBtn");
-const schedLiveSummary = document.getElementById("schedLiveSummary");
 const schedDaysRow = document.getElementById("schedDaysRow");
 const schedSlotsRow = document.getElementById("schedSlotsRow");
 const saveSchedBtn = document.getElementById("saveSchedBtn");
@@ -317,14 +314,6 @@ admLeadHoursSelect.addEventListener("change", () => {
   markScheduleDirty();
 });
 
-if (admMorningFloorSelect) {
-  admMorningFloorSelect.addEventListener("change", () => {
-    draftAvailability.clientMinMorningTime = admMorningFloorSelect.value || "00:00";
-    markScheduleDirty();
-    renderScheduleEditor({ skipNormalize: true });
-  });
-}
-
 addCustomSlotBtn.addEventListener("click", () => {
   const val = (admCustomSlotInput.value || "").trim();
   if (!/^\d{2}:\d{2}$/.test(val)) {
@@ -375,11 +364,10 @@ saveSchedBtn.addEventListener("click", async () => {
       adminTimezone: clean.adminTimezone,
       activeDays: clean.activeDays,
       slots: clean.slots,
-      minLeadHours: clean.minLeadHours,
-      clientMinMorningTime: clean.clientMinMorningTime
+      minLeadHours: clean.minLeadHours
     });
     hasUnsavedScheduleDraft = false;
-    setScheduleFeedback("Saved! Visitors worldwide now see these exact timings live.", false);
+    setScheduleFeedback("Saved! Visitors worldwide now see these exact Indian timings converted to their selected region.", false);
     showAdminToast("Schedule saved & live on landing page!", false);
   } catch (err) {
     const uidHint = auth.currentUser ? " (UID: " + auth.currentUser.uid + ")" : "";
@@ -398,14 +386,11 @@ function renderScheduleEditor(opts) {
   const adminTz = draftAvailability.adminTimezone || DEFAULT_AVAILABILITY.adminTimezone;
   admHomeTzSelect.value = adminTz;
   admLeadHoursSelect.value = String(draftAvailability.minLeadHours);
-  if (admMorningFloorSelect) {
-    admMorningFloorSelect.value = draftAvailability.clientMinMorningTime || "09:00";
-  }
   sbTzLabel.textContent = "Base: " + liveAvailability.adminTimezone;
   kpiBaseTzFoot.textContent = "Base: " + liveAvailability.adminTimezone;
 
   if (schedSlotsLabel) {
-    schedSlotsLabel.textContent = "Active Call Slots (" + adminTz.split("/").pop() + " Time)";
+    schedSlotsLabel.textContent = "Active Call Slots (India / " + adminTz.split("/").pop() + " Time)";
   }
 
   schedDaysRow.innerHTML = "";
@@ -446,31 +431,6 @@ function renderScheduleEditor(opts) {
     });
     schedSlotsRow.appendChild(btn);
   });
-
-  if (schedLiveSummary) {
-    if (!currentSlots.length) {
-      schedLiveSummary.textContent = "No slots selected — pick at least 1 time slot above.";
-    } else {
-      const floor = draftAvailability.clientMinMorningTime || "09:00";
-      const useFloor = floor !== "00:00";
-      const dubaiTimes = currentSlots
-        .map((t) => convertAdminSlotToRegion(t, adminTz, "Asia/Dubai"))
-        .filter((c) => !useFloor || c.time24 >= floor);
-      const londonTimes = currentSlots
-        .map((t) => convertAdminSlotToRegion(t, adminTz, "Europe/London"))
-        .filter((c) => !useFloor || c.time24 >= floor);
-
-      const dTxt = dubaiTimes.length
-        ? dubaiTimes.length + " (" + dubaiTimes[0].time12 + "–" + dubaiTimes[dubaiTimes.length - 1].time12 + ")"
-        : "0 (before 9 AM)";
-      const eTxt = londonTimes.length
-        ? londonTimes.length + " (" + londonTimes[0].time12 + "–" + londonTimes[londonTimes.length - 1].time12 + ")"
-        : "0 (add 2:30 PM+ IST or turn Morning Filter Off)";
-
-      schedLiveSummary.textContent =
-        "Selected: " + currentSlots.length + " India slots · Dubai sees: " + dTxt + " · UK/Europe sees: " + eTxt;
-    }
-  }
 }
 
 /* ---------------- MEETINGS CALENDAR ---------------- */

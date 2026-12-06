@@ -1830,6 +1830,10 @@ body.modal-open .hero-dock {
   gap: 10px;
 }
 
+.consult-step[data-step="3"] {
+  gap: 8px;
+}
+
 .consult-actions {
   display: grid;
   gap: 8px;
@@ -2182,6 +2186,15 @@ body.modal-open .hero-dock {
   color: var(--ink);
 }
 
+.region-first-box {
+  background: var(--ivory);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 11px;
+  display: grid;
+  gap: 6px;
+}
+
 .tz-select {
   height: 30px;
   max-width: 176px;
@@ -2195,11 +2208,19 @@ body.modal-open .hero-dock {
   font-size: 0.72rem;
 }
 
+.tz-select-full {
+  width: 100%;
+  max-width: none;
+  height: 38px;
+  padding: 0 10px;
+  font-size: 0.82rem;
+}
+
 .time-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
-  max-height: clamp(120px, 26dvh, 174px);
+  max-height: clamp(104px, 22dvh, 148px);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-right: 2px;
