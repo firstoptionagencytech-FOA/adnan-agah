@@ -508,5 +508,24 @@
       </div>
     </aside>
   </div>
+
+  <!-- Custom Confirmation Dialog Modal -->
+  <div class="adm-confirm-scrim" id="admConfirmScrim" hidden>
+    <div class="adm-confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="admConfirmTitle" aria-describedby="admConfirmMsg">
+      <p class="adm-confirm-kicker" id="admConfirmKicker">Please Confirm</p>
+      <h2 class="adm-confirm-title" id="admConfirmTitle">Confirm Action</h2>
+      <p class="adm-confirm-msg" id="admConfirmMsg"></p>
+      <div class="adm-confirm-actions">
+        <button type="button" class="adm-btn adm-btn-outline" id="admConfirmCancelBtn">Cancel</button>
+        <button type="button" class="adm-btn adm-btn-primary" id="admConfirmOkBtn">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Confirmation Toast -->
+  <div class="adm-toast" id="admToast" role="status" aria-live="polite" hidden>
+    <span class="adm-toast-dot" aria-hidden="true"></span>
+    <span id="admToastText">Saved!</span>
+  </div>
 </body>
 </html>

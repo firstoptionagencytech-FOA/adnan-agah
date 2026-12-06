@@ -51,7 +51,8 @@ const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "S
 
 export function getBrowserTimezone() {
   try {
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    let tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (tz === "Asia/Calcutta") tz = "Asia/Kolkata";
     if (tz) return tz;
   } catch {}
   return DEFAULT_AVAILABILITY.adminTimezone;
@@ -257,7 +258,8 @@ function isSlotOverlappingBooked(slotKey, utcMs, bookedMap) {
 /* Generates upcoming `maxDays` active days using the admin-configured schedule for `visitorTimezone` */
 export function buildBookableSchedule(availabilityRaw, bookedMap, visitorTimezone, maxDays = 4) {
   const cfg = normalizeAvailability(availabilityRaw);
-  const safeVisitorTz = visitorTimezone || getBrowserTimezone();
+  const rawVisitorTz = visitorTimezone || getBrowserTimezone();
+  const safeVisitorTz = rawVisitorTz === "Asia/Calcutta" ? "Asia/Kolkata" : rawVisitorTz;
   const regionId = resolveRegionForTimezone(safeVisitorTz);
   const regionCfg = (cfg.regionSchedules && cfg.regionSchedules[regionId]) || cfg.regionSchedules.india;
   const sourceTz = regionId === "india" ? cfg.adminTimezone : regionCfg.timezone;

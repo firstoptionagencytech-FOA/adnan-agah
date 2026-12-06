@@ -133,6 +133,15 @@ const drawerRestoreBtn = document.getElementById("drawerRestoreBtn");
 const drawerDeleteBtn = document.getElementById("drawerDeleteBtn");
 const trashFilterChip = document.getElementById("trashFilterChip");
 
+const admConfirmScrim = document.getElementById("admConfirmScrim");
+const admConfirmKicker = document.getElementById("admConfirmKicker");
+const admConfirmTitle = document.getElementById("admConfirmTitle");
+const admConfirmMsg = document.getElementById("admConfirmMsg");
+const admConfirmCancelBtn = document.getElementById("admConfirmCancelBtn");
+const admConfirmOkBtn = document.getElementById("admConfirmOkBtn");
+const admToast = document.getElementById("admToast");
+const admToastText = document.getElementById("admToastText");
+
 let allLeads = [];
 let bookedSlots = {};
 let liveAvailability = normalizeAvailability(DEFAULT_AVAILABILITY);
@@ -149,6 +158,61 @@ let calSelectedDateISO = "";
 let unsubLeads = null;
 let unsubSlots = null;
 let unsubAvail = null;
+let toastTimer = null;
+let confirmResolver = null;
+
+function showAdminToast(message, isError) {
+  if (!admToast || !admToastText) return;
+  admToastText.textContent = message || "Done!";
+  admToast.classList.toggle("is-error", Boolean(isError));
+  admToast.hidden = false;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    admToast.hidden = true;
+  }, isError ? 4500 : 3200);
+}
+
+function closeConfirmDialog(result) {
+  if (admConfirmScrim) admConfirmScrim.hidden = true;
+  const res = confirmResolver;
+  confirmResolver = null;
+  if (res) res(Boolean(result));
+}
+
+function openConfirmDialog(opts) {
+  if (!admConfirmScrim) return Promise.resolve(true);
+  if (confirmResolver) closeConfirmDialog(false);
+  const cfg = opts || {};
+  if (admConfirmKicker) admConfirmKicker.textContent = cfg.kicker || "Please Confirm";
+  if (admConfirmTitle) admConfirmTitle.textContent = cfg.title || "Are you sure?";
+  if (admConfirmMsg) admConfirmMsg.textContent = cfg.message || "";
+  if (admConfirmOkBtn) {
+    admConfirmOkBtn.textContent = cfg.confirmLabel || "Confirm";
+    admConfirmOkBtn.className = "adm-btn " + (cfg.danger ? "adm-btn-danger" : "adm-btn-primary");
+  }
+  admConfirmScrim.hidden = false;
+  if (admConfirmOkBtn) admConfirmOkBtn.focus();
+  return new Promise((resolve) => {
+    confirmResolver = resolve;
+  });
+}
+
+if (admConfirmCancelBtn) {
+  admConfirmCancelBtn.addEventListener("click", () => closeConfirmDialog(false));
+}
+if (admConfirmOkBtn) {
+  admConfirmOkBtn.addEventListener("click", () => closeConfirmDialog(true));
+}
+if (admConfirmScrim) {
+  admConfirmScrim.addEventListener("click", (e) => {
+    if (e.target === admConfirmScrim) closeConfirmDialog(false);
+  });
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && admConfirmScrim && !admConfirmScrim.hidden) {
+    closeConfirmDialog(false);
+  }
+});
 
 /* ---------------- NAVIGATION & SIDEBAR ---------------- */
 function switchView(name) {
@@ -188,6 +252,7 @@ copySiteLinkBtn.addEventListener("click", async () => {
     const url = new URL("index.html", window.location.href).href;
     await navigator.clipboard.writeText(url);
     copySiteLinkBtn.textContent = "Copied URL!";
+    showAdminToast("Landing page booking link copied!", false);
     setTimeout(() => { copySiteLinkBtn.textContent = "Copy Site Booking Link"; }, 1800);
   } catch {
     copySiteLinkBtn.textContent = "Ready at index.html";
@@ -197,7 +262,10 @@ copySiteLinkBtn.addEventListener("click", async () => {
 /* ---------------- EXPORT CSV ---------------- */
 exportCsvBtn.addEventListener("click", () => {
   const exportLeads = allLeads.filter((l) => l.status !== "deleted");
-  if (!exportLeads.length) return;
+  if (!exportLeads.length) {
+    showAdminToast("No active leads to export yet.", true);
+    return;
+  }
   const cols = ["Name", "Phone", "Email", "Company", "Website", "AdminDate", "AdminTime", "AdminTZ", "ClientDate", "ClientTime", "ClientTZ", "Status", "HighestStep", "Notes"];
   const esc = (v) => '"' + String(v || "").replace(/"/g, '""') + '"';
   const rows = [cols.join(",")].concat(
@@ -325,7 +393,9 @@ addCustomSlotBtn.addEventListener("click", () => {
   }
   const reg = getActiveRegionConfig();
   if (reg.minLocalTime && val < reg.minLocalTime) {
-    setScheduleFeedback(format24hTo12h(val) + " is earlier than your " + format24hTo12h(reg.minLocalTime) + " minimum for this region.", true);
+    const errMsg = format24hTo12h(val) + " is earlier than your " + format24hTo12h(reg.minLocalTime) + " minimum for this region.";
+    setScheduleFeedback(errMsg, true);
+    showAdminToast(errMsg, true);
     return;
   }
   if (!reg.slots.includes(val)) {
@@ -335,11 +405,22 @@ addCustomSlotBtn.addEventListener("click", () => {
       draftAvailability.slots = reg.slots.slice();
     }
     markScheduleDirty();
+    showAdminToast("Added " + format24hTo12h(val) + " — click Save Schedule to publish.", false);
+  } else {
+    showAdminToast(format24hTo12h(val) + " is already selected for this region.", false);
   }
   renderScheduleEditor();
 });
 
 saveSchedBtn.addEventListener("click", async () => {
+  const ok = await openConfirmDialog({
+    kicker: "Publish Schedule",
+    title: "Save & Publish Timings?",
+    message: "Your selected working days and slots for India, Dubai & Europe will go live on the booking page right away.",
+    confirmLabel: "Yes, Save & Publish"
+  });
+  if (!ok) return;
+
   saveSchedBtn.disabled = true;
   setScheduleFeedback("Saving availability to Firebase...", false);
   try {
@@ -353,9 +434,12 @@ saveSchedBtn.addEventListener("click", async () => {
     });
     hasUnsavedScheduleDraft = false;
     setScheduleFeedback("Saved! India, Dubai, and Europe visitors now see these exact timings live.", false);
+    showAdminToast("Schedule saved & live on landing page!", false);
   } catch (err) {
     const uidHint = auth.currentUser ? " (UID: " + auth.currentUser.uid + ")" : "";
-    setScheduleFeedback("Save failed: " + (err.message || "Permission error") + uidHint + " — Publish database.rules.json in Firebase Realtime Database Rules.", true);
+    const msg = "Save failed: " + (err.message || "Permission error") + uidHint + " — Publish database.rules.json in Firebase Realtime Database Rules.";
+    setScheduleFeedback(msg, true);
+    showAdminToast("Save failed: " + (err.message || "Permission denied"), true);
   } finally {
     saveSchedBtn.disabled = false;
   }
@@ -937,11 +1021,19 @@ function createLeadTableRow(lead, isFullTable) {
       quickBtn.textContent = "Restore";
       quickBtn.addEventListener("click", async (e) => {
         e.stopPropagation();
+        const ok = await openConfirmDialog({
+          kicker: "Restore Lead",
+          title: "Restore " + formatLeadDisplayName(lead) + "?",
+          message: "This moves the lead out of Trash / Junk back into your active pipeline.",
+          confirmLabel: "Yes, Restore"
+        });
+        if (!ok) return;
         quickBtn.disabled = true;
         try {
           await restoreLead(lead);
+          showAdminToast("Restored " + formatLeadDisplayName(lead) + " to pipeline.", false);
         } catch (err) {
-          alert("Restore failed: " + (err.message || "Permission denied"));
+          showAdminToast("Restore failed: " + (err.message || "Permission denied"), true);
           quickBtn.disabled = false;
         }
       });
@@ -951,11 +1043,20 @@ function createLeadTableRow(lead, isFullTable) {
       quickBtn.title = "Move testing / junk lead to Trash";
       quickBtn.addEventListener("click", async (e) => {
         e.stopPropagation();
+        const ok = await openConfirmDialog({
+          kicker: "Soft Delete",
+          title: "Move " + formatLeadDisplayName(lead) + " to Trash?",
+          message: "Moves this lead to Trash / Junk and frees any booked time slot. You can restore it anytime.",
+          confirmLabel: "Yes, Move to Trash",
+          danger: true
+        });
+        if (!ok) return;
         quickBtn.disabled = true;
         try {
           await softDeleteLead(lead);
+          showAdminToast("Moved " + formatLeadDisplayName(lead) + " to Trash / Junk.", false);
         } catch (err) {
-          alert("Move to Trash failed: " + (err.message || "Permission denied"));
+          showAdminToast("Move to Trash failed: " + (err.message || "Permission denied"), true);
           quickBtn.disabled = false;
         }
       });
@@ -1069,11 +1170,40 @@ function renderDashboard() {
       mBtns[0].addEventListener("click", () => openLeadDrawer(l.id));
       if (l.status === "deleted") {
         mBtns[1].textContent = "Restore";
-        mBtns[1].addEventListener("click", () => restoreLead(l).catch(() => {}));
+        mBtns[1].addEventListener("click", async () => {
+          const ok = await openConfirmDialog({
+            kicker: "Restore Lead",
+            title: "Restore " + formatLeadDisplayName(l) + "?",
+            message: "This moves the lead back into your active pipeline.",
+            confirmLabel: "Yes, Restore"
+          });
+          if (!ok) return;
+          try {
+            await restoreLead(l);
+            showAdminToast("Restored " + formatLeadDisplayName(l) + ".", false);
+          } catch (err) {
+            showAdminToast("Restore failed: " + (err.message || "Permission denied"), true);
+          }
+        });
       } else {
         mBtns[1].textContent = "Trash";
         mBtns[1].classList.add("adm-btn-trash");
-        mBtns[1].addEventListener("click", () => softDeleteLead(l).catch(() => {}));
+        mBtns[1].addEventListener("click", async () => {
+          const ok = await openConfirmDialog({
+            kicker: "Soft Delete",
+            title: "Move " + formatLeadDisplayName(l) + " to Trash?",
+            message: "Moves this lead to Trash / Junk and frees any booked time slot.",
+            confirmLabel: "Yes, Move to Trash",
+            danger: true
+          });
+          if (!ok) return;
+          try {
+            await softDeleteLead(l);
+            showAdminToast("Moved " + formatLeadDisplayName(l) + " to Trash / Junk.", false);
+          } catch (err) {
+            showAdminToast("Move to Trash failed: " + (err.message || "Permission denied"), true);
+          }
+        });
       }
       crmMobileCards.appendChild(mCard);
     });
@@ -1215,6 +1345,16 @@ drawerStatusBtns.forEach((btn) => {
     if (!lead) return;
     if (drawerActionErr) drawerActionErr.textContent = "";
     const nextStatus = btn.getAttribute("data-set-status");
+    if (nextStatus === "cancelled") {
+      const ok = await openConfirmDialog({
+        kicker: "Cancel Meeting",
+        title: "Cancel " + formatLeadDisplayName(lead) + "'s call?",
+        message: "This marks the consultation as Cancelled and frees the booked slot so others can book it.",
+        confirmLabel: "Yes, Cancel & Free Slot",
+        danger: true
+      });
+      if (!ok) return;
+    }
     try {
       await update(ref(db, "leads/" + lead.id), { status: nextStatus, updatedAt: Date.now() });
       if (nextStatus === "cancelled" && lead.slotKey) {
@@ -1228,8 +1368,10 @@ drawerStatusBtns.forEach((btn) => {
           bookedAt: Date.now()
         });
       }
+      showAdminToast("Status updated to " + formatStatusLabel(nextStatus) + ".", false);
     } catch (err) {
       if (drawerActionErr) drawerActionErr.textContent = "Status update failed: " + (err.message || "Permission denied");
+      showAdminToast("Status update failed: " + (err.message || "Permission denied"), true);
     }
   });
 });
@@ -1241,9 +1383,11 @@ saveLeadNoteBtn.addEventListener("click", async () => {
   try {
     await update(ref(db, "leads/" + activeLeadId), { notes: leadNotesInput.value.trim(), updatedAt: Date.now() });
     noteSaveFeedback.textContent = "Saved!";
+    showAdminToast("Private note saved!", false);
   } catch (err) {
     noteSaveFeedback.textContent = "";
     if (drawerActionErr) drawerActionErr.textContent = "Note save failed: " + (err.message || "Permission denied");
+    showAdminToast("Note save failed: " + (err.message || "Permission denied"), true);
   }
 });
 
@@ -1253,10 +1397,19 @@ if (drawerRestoreBtn) {
     const lead = allLeads.find((x) => x.id === activeLeadId);
     if (!lead) return;
     if (drawerActionErr) drawerActionErr.textContent = "";
+    const ok = await openConfirmDialog({
+      kicker: "Restore Lead",
+      title: "Restore " + formatLeadDisplayName(lead) + "?",
+      message: "Moves this lead back to your active pipeline and re-locks its slot if it was booked.",
+      confirmLabel: "Yes, Restore"
+    });
+    if (!ok) return;
     try {
       await restoreLead(lead);
+      showAdminToast("Restored " + formatLeadDisplayName(lead) + " to pipeline.", false);
     } catch (err) {
       if (drawerActionErr) drawerActionErr.textContent = "Restore failed: " + (err.message || "Permission denied");
+      showAdminToast("Restore failed: " + (err.message || "Permission denied"), true);
     }
   });
 }
@@ -1268,17 +1421,35 @@ drawerDeleteBtn.addEventListener("click", async () => {
   if (drawerActionErr) drawerActionErr.textContent = "";
   try {
     if (lead.status === "deleted") {
-      if (!confirm("Permanently delete " + formatLeadDisplayName(lead) + " from Trash? This cannot be undone.")) return;
+      const ok = await openConfirmDialog({
+        kicker: "Permanent Delete",
+        title: "Delete " + formatLeadDisplayName(lead) + " forever?",
+        message: "This permanently removes the record from Firebase and cannot be undone.",
+        confirmLabel: "Delete Forever",
+        danger: true
+      });
+      if (!ok) return;
       await remove(ref(db, "leads/" + lead.id));
       if (lead.slotKey && lead.status !== "cancelled") {
         await set(ref(db, "bookedSlots/" + lead.slotKey), null);
       }
+      showAdminToast("Lead permanently deleted.", false);
     } else {
+      const ok = await openConfirmDialog({
+        kicker: "Soft Delete",
+        title: "Move " + formatLeadDisplayName(lead) + " to Trash?",
+        message: "Moves this lead to Trash / Junk and frees any booked slot. You can restore it later.",
+        confirmLabel: "Yes, Move to Trash",
+        danger: true
+      });
+      if (!ok) return;
       await softDeleteLead(lead);
+      showAdminToast("Moved " + formatLeadDisplayName(lead) + " to Trash / Junk.", false);
     }
     closeLeadDrawer();
   } catch (err) {
     if (drawerActionErr) drawerActionErr.textContent = "Action failed: " + (err.message || "Permission denied");
+    showAdminToast("Action failed: " + (err.message || "Permission denied"), true);
   }
 });
 
@@ -1382,7 +1553,16 @@ loginForm.addEventListener("submit", async (e) => {
   }
 });
 
-signOutBtn.addEventListener("click", () => signOut(auth));
+signOutBtn.addEventListener("click", async () => {
+  const ok = await openConfirmDialog({
+    kicker: "Session",
+    title: "Sign out of Studio Console?",
+    message: "You will need to enter your admin password next time you open the console.",
+    confirmLabel: "Sign Out",
+    danger: true
+  });
+  if (ok) signOut(auth);
+});
 
 globalSearchInput.addEventListener("input", () => {
   searchQuery = globalSearchInput.value;

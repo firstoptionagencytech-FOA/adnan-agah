@@ -1531,3 +1531,107 @@ button {
     transition: none;
   }
 }
+
+/* ---------------- CONFIRMATION MODAL & TOAST POPUP ---------------- */
+.adm-confirm-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: #111F1B99;
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.adm-confirm-card {
+  width: min(410px, 100%);
+  background: var(--ivory-card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 22px 24px;
+  box-shadow: var(--shadow-2);
+  display: grid;
+  gap: 8px;
+}
+
+.adm-confirm-kicker {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--olive);
+}
+
+.adm-confirm-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.2rem;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.adm-confirm-msg {
+  margin: 2px 0 8px;
+  font-size: 0.875rem;
+  line-height: 1.48;
+  color: var(--ink-2);
+}
+
+.adm-confirm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.adm-confirm-actions .adm-btn-danger {
+  width: auto;
+}
+
+.adm-toast {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 130;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(380px, calc(100vw - 32px));
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--forest);
+  color: var(--ivory);
+  border: 1px solid var(--forest-line);
+  box-shadow: var(--shadow-2);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.adm-toast-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+
+.adm-toast.is-error {
+  background: var(--danger-ink);
+  color: #FFFFFF;
+}
+
+.adm-toast.is-error .adm-toast-dot {
+  background: #FEE4E2;
+}
+
+@media (max-width: 640px) {
+  .adm-toast {
+    right: 16px;
+    left: 16px;
+    bottom: 16px;
+    max-width: none;
+  }
+}

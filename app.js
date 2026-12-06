@@ -658,9 +658,14 @@ initAnalytics();
     if (timeGrid) {
       timeGrid.innerHTML = "";
       if (slotAvailabilityLabel) {
+        var firstSlot = activeDay.slots[0];
+        var regSuffix = "";
+        if (firstSlot && firstSlot.regionId === "dubai") regSuffix = " · Dubai / UAE";
+        else if (firstSlot && firstSlot.regionId === "europe") regSuffix = " · Europe / UK";
+        else if (firstSlot && firstSlot.regionId === "india" && firstSlot.visitorTimezone === firstSlot.adminTimezone) regSuffix = " · India";
         slotAvailabilityLabel.textContent = activeDay.openCount === 0
           ? "No slots open"
-          : activeDay.openCount + " of " + activeDay.slots.length + " open";
+          : activeDay.openCount + " of " + activeDay.slots.length + " open" + regSuffix;
       }
       activeDay.slots.forEach(function (slot) {
         var selected = !slot.isBooked && slot.slotKey === state.selectedSlotKey;
