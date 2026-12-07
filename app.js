@@ -380,6 +380,27 @@ initAnalytics();
     } catch {}
   }
 
+  var sentWaTriggers = {};
+  function triggerWhatsAppAutomation(action, leadId, draftToken) {
+    if (!action || !leadId || !draftToken) return;
+    if (window.location && window.location.protocol === "file:") return;
+    var dedupeKey = action + ":" + leadId;
+    if (sentWaTriggers[dedupeKey]) return;
+    sentWaTriggers[dedupeKey] = true;
+    try {
+      fetch("/api/wa-trigger", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: action,
+          leadId: leadId,
+          draftToken: draftToken
+        }),
+        keepalive: true
+      }).catch(function () {});
+    } catch {}
+  }
+
   /* ---------- 4-Step Consultation, Brand Assessment & Live Firebase Meeting Booking ---------- */
   var navConsultBtn = document.getElementById("navConsultBtn");
   var closeConsultBtn = document.getElementById("closeConsultBtn");
@@ -1068,7 +1089,11 @@ initAnalytics();
     toStep2Btn.addEventListener("click", function () {
       if (validateStep1()) {
         setStep(2);
-        flushDraftSave();
+        Promise.resolve(flushDraftSave()).then(function () {
+          if (draftState.leadId && draftState.draftToken) {
+            triggerWhatsAppAutomation("welcome", draftState.leadId, draftState.draftToken);
+          }
+        }).catch(function () {});
         var compEl = document.getElementById("cCompany");
         if (compEl) compEl.focus();
       }
@@ -1121,6 +1146,7 @@ initAnalytics();
       }
 
       var bookingRefId = "";
+      var bookingDraftToken = "";
       submittingSlotKey = chosenSlot.slotKey;
       try {
         /* 1. Atomically reserve the canonical UTC-mapped slot in /bookedSlots */
@@ -1178,6 +1204,7 @@ initAnalytics();
         };
 
         bookingRefId = draftState.leadId;
+        bookingDraftToken = draftState.draftToken;
         try {
           try {
             var writeObj = Object.assign({}, finalLeadPayload);
@@ -1190,8 +1217,9 @@ initAnalytics();
             if (errCode.indexOf("PERMISSION_DENIED") !== -1 || errCode.indexOf("permission") !== -1) {
               var freshLeadRef = push(ref(db, "leads"));
               bookingRefId = freshLeadRef.key;
+              bookingDraftToken = generateDraftToken();
               await set(freshLeadRef, Object.assign({}, finalLeadPayload, {
-                draftToken: generateDraftToken(),
+                draftToken: bookingDraftToken,
                 createdAt: serverTimestamp()
               }));
             } else {
@@ -1256,6 +1284,7 @@ initAnalytics();
       setStep(4);
       submittingSlotKey = "";
       renderCalendarUI();
+      triggerWhatsAppAutomation("booked", bookingRefId, bookingDraftToken);
       var bookingDedupeId = bookingRefId || ("bk_" + (funnelTracker.attemptId || "s") + "_" + Date.now());
       if (!funnelTracker.sentBookingIds[bookingDedupeId]) {
         funnelTracker.sentBookingIds[bookingDedupeId] = true;
