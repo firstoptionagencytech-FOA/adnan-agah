@@ -92,7 +92,7 @@ async function dispatchAdminNotifications({
   const waSent = lead.waSent || {};
   const emailSent = lead.emailSent || {};
 
-  const shouldAdminWa = Boolean(waConfig.adminPhone && waConfig.evolutionKey && !waSent[adminKey]);
+  const shouldAdminWa = Boolean(waConfig.adminPhone && waConfig.adminEvolutionKey && !waSent[adminKey]);
   const shouldAdminEmail = Boolean(isEmailConfigured(emailConfig) && isValidEmail(emailConfig.adminEmail) && !emailSent[adminKey]);
 
   if (!shouldAdminWa && !shouldAdminEmail) return;
@@ -104,7 +104,10 @@ async function dispatchAdminNotifications({
 
   const [waRes, emailRes] = await Promise.all([
     shouldAdminWa
-      ? sendEvolutionText(waConfig.adminPhone, waText, waConfig).catch(() => ({ ok: false }))
+      ? sendEvolutionText(waConfig.adminPhone, waText, waConfig, {
+        url: waConfig.adminEvolutionUrl,
+        key: waConfig.adminEvolutionKey
+      }).catch(() => ({ ok: false }))
       : Promise.resolve({ skipped: true }),
     shouldAdminEmail
       ? sendGmailMessage(Object.assign({ to: emailConfig.adminEmail }, emailPayload), emailConfig).catch(() => ({ ok: false }))

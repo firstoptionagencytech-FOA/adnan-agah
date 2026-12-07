@@ -13,6 +13,8 @@ function getConfig() {
     dbSecret: (process.env.FIREBASE_DB_SECRET || "").trim(),
     evolutionUrl: (process.env.EVOLUTION_API_URL || DEFAULT_EVOLUTION_URL).trim(),
     evolutionKey: (process.env.EVOLUTION_API_KEY || "").trim(),
+    adminEvolutionUrl: (process.env.ADMIN_EVOLUTION_API_URL || process.env.EVOLUTION_API_URL || DEFAULT_EVOLUTION_URL).trim(),
+    adminEvolutionKey: (process.env.ADMIN_EVOLUTION_API_KEY || process.env.EVOLUTION_API_KEY || "").trim(),
     cronSecret: (process.env.CRON_SECRET || "").trim(),
     adminPhone: (process.env.ADMIN_WHATSAPP_NUMBER || "").trim(),
     bookingUrl: (process.env.BOOKING_PAGE_URL || DEFAULT_BOOKING_URL).trim(),
@@ -243,17 +245,19 @@ async function fbPatch(path, body, config) {
   return res.json;
 }
 
-async function sendEvolutionText(number, text, config) {
-  if (!config.evolutionKey) throw new Error("Missing EVOLUTION_API_KEY");
+async function sendEvolutionText(number, text, config, evoOverride) {
+  const apiUrl = (evoOverride && evoOverride.url) || config.evolutionUrl;
+  const apiKey = (evoOverride && evoOverride.key) || config.evolutionKey;
+  if (!apiKey) throw new Error("Missing EVOLUTION_API_KEY");
   const formatted = formatWhatsAppNumber(number);
   if (!formatted) {
     return { ok: false, skipped: true, reason: "invalid_phone" };
   }
-  const res = await fetchJsonWithTimeout(config.evolutionUrl, {
+  const res = await fetchJsonWithTimeout(apiUrl, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      apikey: config.evolutionKey
+      apikey: apiKey
     },
     body: JSON.stringify({
       number: formatted,
