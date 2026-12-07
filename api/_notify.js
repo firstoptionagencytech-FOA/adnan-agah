@@ -47,7 +47,10 @@ async function dispatchEventChannels({
       ? sendEvolutionText(clientPhone, waMsgs[eventKey], waConfig).catch((e) => ({ ok: false, reason: e.message }))
       : Promise.resolve({ skipped: true }),
     shouldSendEmail
-      ? sendGmailMessage(Object.assign({ to: clientEmail }, emailMsgs[eventKey]), emailConfig).catch((e) => ({ ok: false, reason: e.message }))
+      ? sendGmailMessage(Object.assign({ to: clientEmail }, emailMsgs[eventKey]), emailConfig).catch((e) => {
+        console.error(`Client email (${eventKey}) failed:`, e && e.message ? e.message : e);
+        return { ok: false, reason: e && e.message ? e.message : "send_failed" };
+      })
       : Promise.resolve({ skipped: true })
   ]);
 
@@ -110,7 +113,10 @@ async function dispatchAdminNotifications({
       }).catch(() => ({ ok: false }))
       : Promise.resolve({ skipped: true }),
     shouldAdminEmail
-      ? sendGmailMessage(Object.assign({ to: emailConfig.adminEmail }, emailPayload), emailConfig).catch(() => ({ ok: false }))
+      ? sendGmailMessage(Object.assign({ to: emailConfig.adminEmail }, emailPayload), emailConfig).catch((e) => {
+        console.error(`Admin email (${adminKey}) failed:`, e && e.message ? e.message : e);
+        return { ok: false };
+      })
       : Promise.resolve({ skipped: true })
   ]);
 

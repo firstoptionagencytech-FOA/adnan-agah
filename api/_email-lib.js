@@ -9,11 +9,13 @@ function getEmailConfig() {
   const gmailAppPassword = (process.env.GMAIL_APP_PASSWORD || "").replace(/\s+/g, "").trim();
   const fromName = (process.env.EMAIL_FROM_NAME || "Adnan Aga · Brand Strategy & Design").trim();
   const adminEmail = (process.env.ADMIN_EMAIL || gmailUser).trim();
+  const replyTo = (process.env.EMAIL_REPLY_TO || adminEmail || gmailUser).trim();
   return {
     gmailUser,
     gmailAppPassword,
     fromName,
-    adminEmail
+    adminEmail,
+    replyTo
   };
 }
 
@@ -450,6 +452,9 @@ async function sendGmailMessage(message, emailConfig) {
     text: message.text,
     html: message.html
   };
+  if (isValidEmail(emailConfig.replyTo) && emailConfig.replyTo !== emailConfig.gmailUser) {
+    mailOptions.replyTo = emailConfig.replyTo;
+  }
   if (Array.isArray(message.attachments) && message.attachments.length) {
     mailOptions.attachments = message.attachments;
   }
