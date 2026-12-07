@@ -1,0 +1,9 @@
+{
+  "name": "adnan-aga-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Adnan Aga Brand Strategy & Design landing and booking automation",
+  "dependencies": {
+    "nodemailer": "^6.9.16"
+  }
+}

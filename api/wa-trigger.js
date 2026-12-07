@@ -1,15 +1,11 @@
 const {
   getConfig,
-  formatWhatsAppNumber,
   resolveMeetUrl,
-  buildMessages,
-  buildAdminBookingAlert,
-  buildAdminLeadAlert,
   fbGet,
-  fbPatch,
-  sendEvolutionText,
   computePreSkippedReminders
 } = require("./_wa-lib");
+const { getEmailConfig, isEmailConfigured } = require("./_email-lib");
+const { dispatchEventChannels, dispatchAdminNotifications } = require("./_notify");
 
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") {
@@ -37,13 +33,15 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({ ok: false, error: "Missing or invalid trigger parameters" });
   }
 
-  const config = getConfig();
-  if (!config.dbSecret || !config.evolutionKey) {
+  const waConfig = getConfig();
+  const emailConfig = getEmailConfig();
+  const hasAnyChannel = Boolean(waConfig.evolutionKey || isEmailConfigured(emailConfig));
+  if (!waConfig.dbSecret || !hasAnyChannel) {
     return res.status(200).json({ ok: false, skipped: true, reason: "automation_env_not_configured" });
   }
 
   try {
-    const lead = await fbGet(`leads/${leadId}`, config);
+    const lead = await fbGet(`leads/${leadId}`, waConfig);
     if (!lead || lead.draftToken !== draftToken) {
       return res.status(403).json({ ok: false, error: "Invalid lead token" });
     }
@@ -51,61 +49,83 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ ok: true, skipped: true, reason: "lead_inactive" });
     }
 
-    const clientNumber = formatWhatsAppNumber(lead.phone, lead.timezone);
-    if (!clientNumber) {
-      return res.status(200).json({ ok: false, skipped: true, reason: "invalid_phone" });
-    }
-
-    const sent = lead.waSent || {};
     const now = Date.now();
-    const defaultMeet = await fbGet("availability/defaultMeetUrl", config).catch(() => "");
-    const meetUrl = resolveMeetUrl(lead, defaultMeet, config);
-    const msgs = buildMessages(lead, meetUrl, config);
-    const patch = {};
+    const defaultMeet = await fbGet("availability/defaultMeetUrl", waConfig).catch(() => "");
+    const meetUrl = resolveMeetUrl(lead, defaultMeet, waConfig);
 
     if (action === "welcome") {
       if (lead.status !== "partial") {
         return res.status(200).json({ ok: true, skipped: true, reason: "already_progressed" });
       }
-      if (!sent.welcome) {
-        const waRes = await sendEvolutionText(clientNumber, msgs.welcome, config);
-        if (waRes.ok) {
-          patch.welcome = now;
-          if (waRes.messageId) patch.welcomeMsgId = waRes.messageId;
-        }
-      }
-      if (config.adminPhone && !sent.adminWelcome) {
-        const adminRes = await sendEvolutionText(config.adminPhone, buildAdminLeadAlert(lead, leadId), config);
-        if (adminRes.ok) patch.adminWelcome = now;
-      }
-    } else if (action === "booked") {
-      if (lead.status !== "booked" && lead.status !== "confirmed") {
-        return res.status(200).json({ ok: true, skipped: true, reason: "lead_not_booked" });
-      }
-      const meetingMs = Date.parse(lead.utcISO || "");
-      const preSkips = computePreSkippedReminders(meetingMs, now);
-      for (const [k, v] of Object.entries(preSkips)) {
-        if (!sent[k]) patch[k] = v;
-      }
-
-      if (!sent.bookedConfirm) {
-        const waRes = await sendEvolutionText(clientNumber, msgs.bookedConfirm, config);
-        if (waRes.ok) {
-          patch.bookedConfirm = now;
-          if (waRes.messageId) patch.bookedConfirmMsgId = waRes.messageId;
-        }
-      }
-      if (config.adminPhone && !sent.adminBooked) {
-        const adminRes = await sendEvolutionText(config.adminPhone, buildAdminBookingAlert(lead, leadId), config);
-        if (adminRes.ok) patch.adminBooked = now;
-      }
+      const result = await dispatchEventChannels({
+        leadId,
+        lead,
+        eventKey: "welcome",
+        meetUrl,
+        waConfig,
+        emailConfig,
+        nowMs: now
+      });
+      await dispatchAdminNotifications({
+        leadId,
+        lead,
+        adminKey: "adminWelcome",
+        meetUrl,
+        waConfig,
+        emailConfig,
+        nowMs: now
+      });
+      return res.status(200).json({
+        ok: true,
+        action,
+        waSent: result.waSentOk,
+        emailSent: result.emailSentOk
+      });
     }
 
-    if (Object.keys(patch).length > 0) {
-      await fbPatch(`leads/${leadId}/waSent`, patch, config);
+    if (lead.status !== "booked" && lead.status !== "confirmed") {
+      return res.status(200).json({ ok: true, skipped: true, reason: "lead_not_booked" });
     }
 
-    return res.status(200).json({ ok: true, action, updated: Object.keys(patch) });
+    const meetingMs = Date.parse(lead.utcISO || "");
+    const preSkips = computePreSkippedReminders(meetingMs, now);
+    const waSent = lead.waSent || {};
+    const emailSent = lead.emailSent || {};
+
+    const extraWaPatch = {};
+    const extraEmailPatch = {};
+    for (const [k, v] of Object.entries(preSkips)) {
+      if (!waSent[k]) extraWaPatch[k] = v;
+      if (isEmailConfigured(emailConfig) && !emailSent[k]) extraEmailPatch[k] = v;
+    }
+
+    const result = await dispatchEventChannels({
+      leadId,
+      lead,
+      eventKey: "bookedConfirm",
+      meetUrl,
+      waConfig,
+      emailConfig,
+      extraWaPatch,
+      extraEmailPatch,
+      nowMs: now
+    });
+    await dispatchAdminNotifications({
+      leadId,
+      lead,
+      adminKey: "adminBooked",
+      meetUrl,
+      waConfig,
+      emailConfig,
+      nowMs: now
+    });
+
+    return res.status(200).json({
+      ok: true,
+      action,
+      waSent: result.waSentOk,
+      emailSent: result.emailSentOk
+    });
   } catch (err) {
     console.error("wa-trigger error:", err && err.message ? err.message : err);
     return res.status(200).json({ ok: false, reason: "internal_error" });

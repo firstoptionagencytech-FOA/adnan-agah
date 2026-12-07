@@ -1,15 +1,13 @@
 const crypto = require("crypto");
 const {
   getConfig,
-  formatWhatsAppNumber,
   resolveMeetUrl,
-  buildMessages,
   fbGet,
-  fbPatch,
-  sendEvolutionText,
   pickDueBookingReminder,
   pickDuePartialDrip
 } = require("./_wa-lib");
+const { getEmailConfig, isEmailConfigured } = require("./_email-lib");
+const { dispatchEventChannels } = require("./_notify");
 
 function isAuthorizedCron(req, secret) {
   if (!secret) return false;
@@ -33,14 +31,18 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ ok: false, error: "Method not allowed" });
   }
 
-  const config = getConfig();
-  if (!config.cronSecret) {
+  const waConfig = getConfig();
+  const emailConfig = getEmailConfig();
+  const waEnabled = Boolean(waConfig.evolutionKey);
+  const emailEnabled = isEmailConfigured(emailConfig);
+
+  if (!waConfig.cronSecret) {
     return res.status(503).json({ ok: false, error: "CRON_SECRET is not configured" });
   }
-  if (!isAuthorizedCron(req, config.cronSecret)) {
+  if (!isAuthorizedCron(req, waConfig.cronSecret)) {
     return res.status(401).json({ ok: false, error: "Unauthorized" });
   }
-  if (!config.dbSecret || !config.evolutionKey) {
+  if (!waConfig.dbSecret || (!waEnabled && !emailEnabled)) {
     return res.status(200).json({ ok: false, skipped: true, reason: "automation_env_not_configured" });
   }
 
@@ -48,90 +50,110 @@ module.exports = async function handler(req, res) {
   const summary = {
     ok: true,
     checkedAt: new Date(now).toISOString(),
+    channels: { whatsapp: waEnabled, email: emailEnabled },
     checkedLeads: 0,
-    sentCount: 0,
+    waSentCount: 0,
+    emailSentCount: 0,
     sent: [],
     errors: 0
   };
 
   try {
     const [leadsMap, defaultMeet] = await Promise.all([
-      fbGet("leads", config),
-      fbGet("availability/defaultMeetUrl", config).catch(() => "")
+      fbGet("leads", waConfig),
+      fbGet("availability/defaultMeetUrl", waConfig).catch(() => "")
     ]);
 
     if (!leadsMap || typeof leadsMap !== "object") {
       return res.status(200).json(summary);
     }
 
-    const entries = Object.entries(leadsMap);
-    for (const [leadId, lead] of entries) {
+    for (const [leadId, lead] of Object.entries(leadsMap)) {
       if (!lead || typeof lead !== "object") continue;
       if (lead.deletedAt || lead.status === "deleted" || lead.status === "cancelled" || lead.status === "completed") {
         continue;
       }
 
-      const clientNumber = formatWhatsAppNumber(lead.phone, lead.timezone);
-      if (!clientNumber) continue;
-
       summary.checkedLeads++;
-      const sent = lead.waSent || {};
+      const waSent = lead.waSent || {};
+      const emailSent = lead.emailSent || {};
       const createdMs = Number(lead.createdAt || lead.updatedAt || 0);
       const updatedMs = Number(lead.updatedAt || lead.createdAt || 0);
-      const hasPriorAutomation = Boolean(sent.welcome || sent.bookedConfirm);
+      const hasPriorAutomation = Boolean(
+        waSent.welcome || waSent.bookedConfirm || emailSent.welcome || emailSent.bookedConfirm
+      );
 
-      if (!hasPriorAutomation && updatedMs < config.automationCutoffMs && createdMs < config.automationCutoffMs) {
+      if (!hasPriorAutomation && updatedMs < waConfig.automationCutoffMs && createdMs < waConfig.automationCutoffMs) {
         continue;
       }
 
-      const meetUrl = resolveMeetUrl(lead, defaultMeet, config);
-      const msgs = buildMessages(lead, meetUrl, config);
+      const meetUrl = resolveMeetUrl(lead, defaultMeet, waConfig);
 
       try {
         if (lead.status === "partial") {
-          const dueKey = pickDuePartialDrip(createdMs, sent, now);
-          if (dueKey && msgs[dueKey]) {
-            const waRes = await sendEvolutionText(clientNumber, msgs[dueKey], config);
-            if (waRes.ok) {
-              const patch = { [dueKey]: now };
-              if (waRes.messageId) patch[`${dueKey}MsgId`] = waRes.messageId;
-              await fbPatch(`leads/${leadId}/waSent`, patch, config);
-              summary.sentCount++;
-              summary.sent.push({ leadId, track: "A", key: dueKey });
-            } else {
-              summary.errors++;
+          const waDue = waEnabled ? pickDuePartialDrip(createdMs, waSent, now) : null;
+          const emailDue = emailEnabled ? pickDuePartialDrip(createdMs, emailSent, now) : null;
+          const eventKey = waDue || emailDue;
+          if (eventKey) {
+            const r = await dispatchEventChannels({
+              leadId,
+              lead,
+              eventKey,
+              meetUrl,
+              waConfig,
+              emailConfig,
+              nowMs: now
+            });
+            if (r.waSentOk) summary.waSentCount++;
+            if (r.emailSentOk) summary.emailSentCount++;
+            if (r.waSentOk || r.emailSentOk) {
+              summary.sent.push({ leadId, track: "A", key: eventKey, wa: r.waSentOk, email: r.emailSentOk });
             }
           }
         } else if (lead.status === "booked" || lead.status === "confirmed") {
           const meetingMs = Date.parse(lead.utcISO || "");
           if (!Number.isFinite(meetingMs)) continue;
 
-          // Fallback confirmation if instant trigger failed/offline right at booking
-          if (!sent.bookedConfirm && meetingMs > now) {
-            const confirmRes = await sendEvolutionText(clientNumber, msgs.bookedConfirm, config);
-            if (confirmRes.ok) {
-              const cPatch = { bookedConfirm: now };
-              if (confirmRes.messageId) cPatch.bookedConfirmMsgId = confirmRes.messageId;
-              await fbPatch(`leads/${leadId}/waSent`, cPatch, config);
-              sent.bookedConfirm = now;
-              summary.sentCount++;
-              summary.sent.push({ leadId, track: "B", key: "bookedConfirm" });
-            } else {
-              summary.errors++;
+          if (meetingMs > now && ((waEnabled && !waSent.bookedConfirm) || (emailEnabled && !emailSent.bookedConfirm))) {
+            const cRes = await dispatchEventChannels({
+              leadId,
+              lead,
+              eventKey: "bookedConfirm",
+              meetUrl,
+              waConfig,
+              emailConfig,
+              nowMs: now
+            });
+            if (cRes.waSentOk) {
+              summary.waSentCount++;
+              waSent.bookedConfirm = now;
+            }
+            if (cRes.emailSentOk) {
+              summary.emailSentCount++;
+              emailSent.bookedConfirm = now;
+            }
+            if (cRes.waSentOk || cRes.emailSentOk) {
+              summary.sent.push({ leadId, track: "B", key: "bookedConfirm", wa: cRes.waSentOk, email: cRes.emailSentOk });
             }
           }
 
-          const dueRem = pickDueBookingReminder(meetingMs, sent, now);
-          if (dueRem && msgs[dueRem]) {
-            const remRes = await sendEvolutionText(clientNumber, msgs[dueRem], config);
-            if (remRes.ok) {
-              const patch = { [dueRem]: now };
-              if (remRes.messageId) patch[`${dueRem}MsgId`] = remRes.messageId;
-              await fbPatch(`leads/${leadId}/waSent`, patch, config);
-              summary.sentCount++;
-              summary.sent.push({ leadId, track: "B", key: dueRem });
-            } else {
-              summary.errors++;
+          const waRem = waEnabled ? pickDueBookingReminder(meetingMs, waSent, now) : null;
+          const emailRem = emailEnabled ? pickDueBookingReminder(meetingMs, emailSent, now) : null;
+          const remKey = waRem || emailRem;
+          if (remKey) {
+            const rRes = await dispatchEventChannels({
+              leadId,
+              lead,
+              eventKey: remKey,
+              meetUrl,
+              waConfig,
+              emailConfig,
+              nowMs: now
+            });
+            if (rRes.waSentOk) summary.waSentCount++;
+            if (rRes.emailSentOk) summary.emailSentCount++;
+            if (rRes.waSentOk || rRes.emailSentOk) {
+              summary.sent.push({ leadId, track: "B", key: remKey, wa: rRes.waSentOk, email: rRes.emailSentOk });
             }
           }
         }
