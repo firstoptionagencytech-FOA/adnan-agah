@@ -317,7 +317,7 @@ function pickDuePartialDrip(createdMs, sentMap, nowMs) {
   const sent = sentMap || {};
   const elapsed = nowMs - createdMs;
 
-  if (!sent.welcome && elapsed >= 0 && elapsed <= 15 * 60000) return "welcome";
+  if (!sent.welcome && elapsed >= 3 * 60000 && elapsed <= 20 * 60000) return "welcome";
   if (!sent.drip2h && elapsed >= 2 * 3600000 && elapsed < 24 * 3600000) return "drip2h";
   if (!sent.drip24h && elapsed >= 24 * 3600000 && elapsed <= 48 * 3600000) return "drip24h";
   return null;

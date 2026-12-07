@@ -9,7 +9,7 @@ function getEmailConfig() {
   const gmailAppPassword = (process.env.GMAIL_APP_PASSWORD || "").replace(/\s+/g, "").trim();
   const fromName = (process.env.EMAIL_FROM_NAME || "Adnan Aga · Brand Strategy & Design").trim();
   const adminEmail = (process.env.ADMIN_EMAIL || gmailUser).trim();
-  const replyTo = (process.env.EMAIL_REPLY_TO || adminEmail || gmailUser).trim();
+  const replyTo = (process.env.EMAIL_REPLY_TO || "").trim();
   return {
     gmailUser,
     gmailAppPassword,
@@ -80,7 +80,7 @@ function buildIcsAttachment(lead, leadId, meetUrl) {
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
     "PRODID:-//Adnan Aga//Brand Consultation//EN",
-    "METHOD:REQUEST",
+    "METHOD:PUBLISH",
     "BEGIN:VEVENT",
     `UID:adnan-aga-${uidSafe}@agaadnan.com`,
     `DTSTAMP:${formatIcsUtc(Date.now())}`,
@@ -96,7 +96,7 @@ function buildIcsAttachment(lead, leadId, meetUrl) {
   return {
     filename: "adnan-aga-consultation.ics",
     content: ics,
-    contentType: "text/calendar; charset=utf-8; method=REQUEST"
+    contentType: "text/calendar; charset=utf-8"
   };
 }
 

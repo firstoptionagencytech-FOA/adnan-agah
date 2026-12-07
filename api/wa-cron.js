@@ -7,7 +7,7 @@ const {
   pickDuePartialDrip
 } = require("./_wa-lib");
 const { getEmailConfig, isEmailConfigured } = require("./_email-lib");
-const { dispatchEventChannels } = require("./_notify");
+const { dispatchEventChannels, dispatchAdminNotifications } = require("./_notify");
 
 function isAuthorizedCron(req, secret) {
   if (!secret) return false;
@@ -108,6 +108,17 @@ module.exports = async function handler(req, res) {
             if (r.emailSentOk) summary.emailSentCount++;
             if (r.waSentOk || r.emailSentOk) {
               summary.sent.push({ leadId, track: "A", key: eventKey, wa: r.waSentOk, email: r.emailSentOk });
+              if (eventKey === "welcome") {
+                await dispatchAdminNotifications({
+                  leadId,
+                  lead,
+                  adminKey: "adminWelcome",
+                  meetUrl,
+                  waConfig,
+                  emailConfig,
+                  nowMs: now
+                });
+              }
             }
           }
         } else if (lead.status === "booked" || lead.status === "confirmed") {
@@ -134,6 +145,15 @@ module.exports = async function handler(req, res) {
             }
             if (cRes.waSentOk || cRes.emailSentOk) {
               summary.sent.push({ leadId, track: "B", key: "bookedConfirm", wa: cRes.waSentOk, email: cRes.emailSentOk });
+              await dispatchAdminNotifications({
+                leadId,
+                lead,
+                adminKey: "adminBooked",
+                meetUrl,
+                waConfig,
+                emailConfig,
+                nowMs: now
+              });
             }
           }
 
