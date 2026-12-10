@@ -1,10 +1,15 @@
 const crypto = require("crypto");
 const {
   getConfig,
+  formatWhatsAppNumber,
+  normalizeEmailKey,
   resolveMeetUrl,
   fbGet,
+  fbPatch,
   pickDueBookingReminder,
-  pickDuePartialDrip
+  pickDuePartialDrip,
+  buildBookedContactIndex,
+  findMatchingBookedLeadId
 } = require("./_wa-lib");
 const { getEmailConfig, isEmailConfigured } = require("./_email-lib");
 const { dispatchEventChannels, dispatchAdminNotifications } = require("./_notify");
@@ -52,6 +57,7 @@ module.exports = async function handler(req, res) {
     checkedAt: new Date(now).toISOString(),
     channels: { whatsapp: waEnabled, email: emailEnabled },
     checkedLeads: 0,
+    suppressedPartials: 0,
     waSentCount: 0,
     emailSentCount: 0,
     sent: [],
@@ -68,6 +74,10 @@ module.exports = async function handler(req, res) {
       return res.status(200).json(summary);
     }
 
+    const bookedIndex = buildBookedContactIndex(leadsMap, now);
+    const activePartialEntries = [];
+
+    // First pass: process all active booked/confirmed meetings (Track B) and collect partials
     for (const [leadId, lead] of Object.entries(leadsMap)) {
       if (!lead || typeof lead !== "object") continue;
       if (lead.deletedAt || lead.status === "deleted" || lead.status === "cancelled" || lead.status === "completed") {
@@ -87,44 +97,17 @@ module.exports = async function handler(req, res) {
         continue;
       }
 
-      const meetUrl = resolveMeetUrl(lead, defaultMeet, waConfig);
+      if (lead.status === "partial") {
+        activePartialEntries.push([leadId, lead]);
+        continue;
+      }
 
-      try {
-        if (lead.status === "partial") {
-          const waDue = waEnabled ? pickDuePartialDrip(createdMs, waSent, now) : null;
-          const emailDue = emailEnabled ? pickDuePartialDrip(createdMs, emailSent, now) : null;
-          const eventKey = waDue || emailDue;
-          if (eventKey) {
-            const r = await dispatchEventChannels({
-              leadId,
-              lead,
-              eventKey,
-              meetUrl,
-              waConfig,
-              emailConfig,
-              nowMs: now
-            });
-            if (r.waSentOk) summary.waSentCount++;
-            if (r.emailSentOk) summary.emailSentCount++;
-            if (r.waSentOk || r.emailSentOk) {
-              summary.sent.push({ leadId, track: "A", key: eventKey, wa: r.waSentOk, email: r.emailSentOk });
-              if (eventKey === "welcome") {
-                await dispatchAdminNotifications({
-                  leadId,
-                  lead,
-                  adminKey: "adminWelcome",
-                  meetUrl,
-                  waConfig,
-                  emailConfig,
-                  nowMs: now
-                });
-              }
-            }
-          }
-        } else if (lead.status === "booked" || lead.status === "confirmed") {
-          const meetingMs = Date.parse(lead.utcISO || "");
-          if (!Number.isFinite(meetingMs)) continue;
+      if (lead.status === "booked" || lead.status === "confirmed") {
+        const meetUrl = resolveMeetUrl(lead, defaultMeet, waConfig);
+        const meetingMs = Date.parse(lead.utcISO || "");
+        if (!Number.isFinite(meetingMs)) continue;
 
+        try {
           if (meetingMs > now && ((waEnabled && !waSent.bookedConfirm) || (emailEnabled && !emailSent.bookedConfirm))) {
             const cRes = await dispatchEventChannels({
               leadId,
@@ -176,10 +159,93 @@ module.exports = async function handler(req, res) {
               summary.sent.push({ leadId, track: "B", key: remKey, wa: rRes.waSentOk, email: rRes.emailSentOk });
             }
           }
+        } catch (leadErr) {
+          summary.errors++;
+          console.error(`wa-cron booked lead ${leadId} error:`, leadErr && leadErr.message ? leadErr.message : leadErr);
+        }
+      }
+    }
+
+    // Second pass: strictly deduplicate partial leads (already-sent first, then newest activity)
+    activePartialEntries.sort((a, b) => {
+      const aHasSent = Boolean((a[1].waSent && a[1].waSent.welcome) || (a[1].emailSent && a[1].emailSent.welcome));
+      const bHasSent = Boolean((b[1].waSent && b[1].waSent.welcome) || (b[1].emailSent && b[1].emailSent.welcome));
+      if (aHasSent !== bHasSent) return aHasSent ? -1 : 1;
+      const aTime = Number(a[1].updatedAt || a[1].createdAt || 0);
+      const bTime = Number(b[1].updatedAt || b[1].createdAt || 0);
+      return bTime - aTime;
+    });
+
+    const seenPartialPhones = new Set();
+    const seenPartialEmails = new Set();
+
+    for (const [leadId, lead] of activePartialEntries) {
+      const waSent = lead.waSent || {};
+      const emailSent = lead.emailSent || {};
+
+      try {
+        if (waSent.supersededBy || emailSent.supersededBy) continue;
+
+        const bookedMatchId = findMatchingBookedLeadId(lead, bookedIndex);
+        if (bookedMatchId) {
+          await Promise.all([
+            fbPatch(`leads/${leadId}/waSent`, { supersededBy: bookedMatchId, supersededAt: now }, waConfig),
+            emailEnabled ? fbPatch(`leads/${leadId}/emailSent`, { supersededBy: bookedMatchId, supersededAt: now }, waConfig) : Promise.resolve()
+          ]);
+          summary.suppressedPartials++;
+          continue;
+        }
+
+        const pKey = formatWhatsAppNumber(lead.phone, lead.timezone);
+        const eKey = normalizeEmailKey(lead.email);
+        const isDuplicatePartial = Boolean((pKey && seenPartialPhones.has(pKey)) || (eKey && seenPartialEmails.has(eKey)));
+        if (isDuplicatePartial) {
+          await Promise.all([
+            fbPatch(`leads/${leadId}/waSent`, { supersededBy: "duplicate_partial", supersededAt: now }, waConfig),
+            emailEnabled ? fbPatch(`leads/${leadId}/emailSent`, { supersededBy: "duplicate_partial", supersededAt: now }, waConfig) : Promise.resolve()
+          ]);
+          summary.suppressedPartials++;
+          continue;
+        }
+        if (pKey) seenPartialPhones.add(pKey);
+        if (eKey) seenPartialEmails.add(eKey);
+
+        const createdMs = Number(lead.createdAt || lead.updatedAt || 0);
+        const updatedMs = Number(lead.updatedAt || lead.createdAt || 0);
+        const waDue = waEnabled ? pickDuePartialDrip(createdMs, waSent, now, updatedMs) : null;
+        const emailDue = emailEnabled ? pickDuePartialDrip(createdMs, emailSent, now, updatedMs) : null;
+        const eventKey = waDue || emailDue;
+        if (eventKey) {
+          const meetUrl = resolveMeetUrl(lead, defaultMeet, waConfig);
+          const r = await dispatchEventChannels({
+            leadId,
+            lead,
+            eventKey,
+            meetUrl,
+            waConfig,
+            emailConfig,
+            nowMs: now
+          });
+          if (r.waSentOk) summary.waSentCount++;
+          if (r.emailSentOk) summary.emailSentCount++;
+          if (r.waSentOk || r.emailSentOk) {
+            summary.sent.push({ leadId, track: "A", key: eventKey, wa: r.waSentOk, email: r.emailSentOk });
+            if (eventKey === "welcome") {
+              await dispatchAdminNotifications({
+                leadId,
+                lead,
+                adminKey: "adminWelcome",
+                meetUrl,
+                waConfig,
+                emailConfig,
+                nowMs: now
+              });
+            }
+          }
         }
       } catch (leadErr) {
         summary.errors++;
-        console.error(`wa-cron lead ${leadId} error:`, leadErr && leadErr.message ? leadErr.message : leadErr);
+        console.error(`wa-cron partial lead ${leadId} error:`, leadErr && leadErr.message ? leadErr.message : leadErr);
       }
     }
 

@@ -113,6 +113,8 @@ const drawerLeadName = document.getElementById("drawerLeadName");
 const drawerSlotAdmin = document.getElementById("drawerSlotAdmin");
 const drawerSlotClient = document.getElementById("drawerSlotClient");
 const drawerEmailPhone = document.getElementById("drawerEmailPhone");
+const drawerCommSummary = document.getElementById("drawerCommSummary");
+const drawerCommList = document.getElementById("drawerCommList");
 const drawerWaLink = document.getElementById("drawerWaLink");
 const drawerTelLink = document.getElementById("drawerTelLink");
 const drawerMailLink = document.getElementById("drawerMailLink");
@@ -866,6 +868,129 @@ function getLeadSlotDisplay(lead) {
   };
 }
 
+const COMM_STEPS_PARTIAL = [
+  { key: "welcome", label: "15m Welcome" },
+  { key: "drip2h", label: "+2h Follow-up" },
+  { key: "drip24h", label: "+24h Check-in" }
+];
+
+const COMM_STEPS_BOOKED = [
+  { key: "bookedConfirm", label: "Booked Confirm" },
+  { key: "rem24h", label: "24h Reminder" },
+  { key: "rem5h", label: "5h Reminder" },
+  { key: "rem1h", label: "1h Reminder" },
+  { key: "rem5m", label: "5m Reminder" }
+];
+
+const ALL_COMM_KEYS = [
+  { key: "welcome", label: "Welcome" },
+  { key: "drip2h", label: "+2h Drip" },
+  { key: "drip24h", label: "+24h Drip" },
+  { key: "bookedConfirm", label: "Confirmed" },
+  { key: "rem24h", label: "24h Rem" },
+  { key: "rem5h", label: "5h Rem" },
+  { key: "rem1h", label: "1h Rem" },
+  { key: "rem5m", label: "5m Rem" }
+];
+
+function formatCommTime(val) {
+  if (typeof val !== "number" || !Number.isFinite(val)) return "";
+  try {
+    return new Intl.DateTimeFormat("en-IN", {
+      timeZone: (liveAvailability && liveAvailability.adminTimezone) || "Asia/Kolkata",
+      day: "numeric",
+      month: "short",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true
+    }).format(new Date(val));
+  } catch {
+    return new Date(val).toLocaleTimeString();
+  }
+}
+
+function getAutomationSummaryText(lead) {
+  const wa = (lead && lead.waSent) || {};
+  const em = (lead && lead.emailSent) || {};
+  if (wa.supersededBy || em.supersededBy) {
+    return "Paused · Client already booked";
+  }
+
+  let waCount = 0;
+  let emCount = 0;
+  let latestTs = 0;
+  let latestLabel = "";
+
+  ALL_COMM_KEYS.forEach((item) => {
+    const wv = wa[item.key];
+    const ev = em[item.key];
+    if (typeof wv === "number") {
+      waCount++;
+      if (wv > latestTs) {
+        latestTs = wv;
+        latestLabel = item.label;
+      }
+    }
+    if (typeof ev === "number") {
+      emCount++;
+      if (ev > latestTs) {
+        latestTs = ev;
+        latestLabel = item.label;
+      }
+    }
+  });
+
+  if (waCount === 0 && emCount === 0) {
+    return lead.status === "partial" ? "Waiting · 15m grace window" : "No reminders logged";
+  }
+  const timeTxt = latestTs ? formatCommTime(latestTs) : "";
+  return "WA ✓" + waCount + " · Mail ✓" + emCount + (latestLabel ? " · Last: " + latestLabel + " (" + timeTxt + ")" : "");
+}
+
+function makeCommBadge(prefix, rawVal) {
+  const span = document.createElement("span");
+  if (typeof rawVal === "number") {
+    span.className = "comm-badge is-sent";
+    span.textContent = prefix + " ✓ " + formatCommTime(rawVal);
+  } else if (rawVal === "skipped") {
+    span.className = "comm-badge is-skip";
+    span.textContent = prefix + ": Skipped";
+  } else {
+    span.className = "comm-badge";
+    span.textContent = prefix + ": Pending";
+  }
+  return span;
+}
+
+function renderDrawerCommTimeline(lead) {
+  if (!drawerCommList || !drawerCommSummary) return;
+  const wa = (lead && lead.waSent) || {};
+  const em = (lead && lead.emailSent) || {};
+  drawerCommSummary.textContent = getAutomationSummaryText(lead);
+  drawerCommList.innerHTML = "";
+
+  const isPartial = lead.status === "partial" || lead.previousStatus === "partial" && !lead.slotKey;
+  let steps = isPartial ? COMM_STEPS_PARTIAL.slice() : COMM_STEPS_BOOKED.slice();
+  if (!isPartial && (typeof wa.welcome === "number" || typeof em.welcome === "number")) {
+    steps.unshift({ key: "welcome", label: "15m Welcome (pre-book)" });
+  }
+
+  steps.forEach((step) => {
+    const row = document.createElement("div");
+    row.className = "comm-track-row";
+    const nameEl = document.createElement("span");
+    nameEl.className = "comm-step-name";
+    nameEl.textContent = step.label;
+    const badges = document.createElement("div");
+    badges.className = "comm-badges";
+    badges.appendChild(makeCommBadge("WA", wa[step.key]));
+    badges.appendChild(makeCommBadge("Mail", em[step.key]));
+    row.appendChild(nameEl);
+    row.appendChild(badges);
+    drawerCommList.appendChild(row);
+  });
+}
+
 function createLeadTableRow(lead, isFullTable) {
   const tr = document.createElement("tr");
   tr.addEventListener("click", () => openLeadDrawer(lead.id));
@@ -917,6 +1042,10 @@ function createLeadTableRow(lead, isFullTable) {
   pill.setAttribute("data-status", lead.status || "booked");
   pill.textContent = formatStatusLabel(lead.status);
   tdStatus.appendChild(pill);
+  const commChip = document.createElement("span");
+  commChip.className = "comm-summary-line";
+  commChip.textContent = getAutomationSummaryText(lead);
+  tdStatus.appendChild(commChip);
   tr.appendChild(tdStatus);
 
   const tdAct = document.createElement("td");
@@ -1076,7 +1205,7 @@ function renderDashboard() {
       mCard.className = "crm-m-card";
       mCard.innerHTML =
         '<div class="kpi-top"><strong class="td-strong"></strong><span class="status-pill"></span></div>' +
-        '<span class="td-sub"></span><span class="td-strong"></span>' +
+        '<span class="td-sub"></span><span class="td-strong"></span><span class="comm-summary-line"></span>' +
         '<div class="crm-row-actions"><button type="button" class="adm-btn adm-btn-outline adm-btn-sm">Inspect &amp; Manage &rarr;</button><button type="button" class="adm-btn adm-btn-outline adm-btn-sm"></button></div>';
       mCard.querySelector(".kpi-top .td-strong").textContent = formatLeadDisplayName(l);
       const sp = mCard.querySelector(".status-pill");
@@ -1089,6 +1218,7 @@ function renderDashboard() {
         ? " · Client: " + (l.dateLabel || "") + " " + l.timeSlot + " (" + ((l.timezone || "N/A").split("/").pop().replace(/_/g, " ")) + ")"
         : "";
       mCard.querySelectorAll(".td-strong")[1].textContent = slotDisplay + clientSub;
+      mCard.querySelector(".comm-summary-line").textContent = getAutomationSummaryText(l);
       const mBtns = mCard.querySelectorAll(".crm-row-actions button");
       mBtns[0].addEventListener("click", () => openLeadDrawer(l.id));
       if (l.status === "deleted") {
@@ -1229,6 +1359,7 @@ function populateLeadDrawer(id) {
   }
 
   drawerEmailPhone.textContent = (lead.phone || "No phone") + " · " + (lead.email || "No email");
+  renderDrawerCommTimeline(lead);
 
   const cleanPhone = String(lead.phone || "").replace(/[^+\d]/g, "");
   const waGreeting = lead.status === "partial"

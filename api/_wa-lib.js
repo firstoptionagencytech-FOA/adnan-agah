@@ -89,11 +89,11 @@ function buildMessages(lead, meetUrl, config) {
 
   return {
     welcome: [
-      `Hello ${name}, welcome to *Adnan Aga — Brand Strategy & Design* ✨`,
+      `Hi ${name}, welcome to *Adnan Aga — Brand Strategy & Design* ✨`,
       "",
-      "Thank you for sharing your brand details with us. We’ve received your submission and look forward to understanding your business goals personally.",
+      "We noticed you started setting up your brand consultation earlier — thank you for sharing your details.",
       "",
-      "If you haven’t picked a slot yet, you can confirm your 30-min strategy consultation here:",
+      "Whenever you're ready, lock in your 30-min strategy call slot directly here:",
       `👉 ${bookingUrl}`,
       "",
       "Warm regards,",
@@ -312,20 +312,62 @@ function pickDueBookingReminder(meetingMs, sentMap, nowMs) {
 /**
  * Picks the next due Track A unbooked follow-up key ("welcome" | "drip2h" | "drip24h") or null.
  */
-function pickDuePartialDrip(createdMs, sentMap, nowMs) {
+function pickDuePartialDrip(createdMs, sentMap, nowMs, updatedMs) {
   if (!Number.isFinite(createdMs) || createdMs <= 0) return null;
   const sent = sentMap || {};
-  const elapsed = nowMs - createdMs;
+  if (sent.supersededBy || sent.supersededAt) return null;
+  const elapsedSinceCreate = nowMs - createdMs;
+  const activityBase = Number.isFinite(updatedMs) && updatedMs > createdMs ? updatedMs : createdMs;
+  const elapsedSinceActivity = nowMs - activityBase;
 
-  if (!sent.welcome && elapsed >= 3 * 60000 && elapsed <= 20 * 60000) return "welcome";
-  if (!sent.drip2h && elapsed >= 2 * 3600000 && elapsed < 24 * 3600000) return "drip2h";
-  if (!sent.drip24h && elapsed >= 24 * 3600000 && elapsed <= 48 * 3600000) return "drip24h";
+  if (!sent.welcome && elapsedSinceActivity >= 15 * 60000 && elapsedSinceCreate < 2 * 3600000) return "welcome";
+  if (!sent.drip2h && elapsedSinceCreate >= 2 * 3600000 && elapsedSinceCreate < 24 * 3600000) return "drip2h";
+  if (!sent.drip24h && elapsedSinceCreate >= 24 * 3600000 && elapsedSinceCreate <= 48 * 3600000) return "drip24h";
   return null;
+}
+
+function normalizeEmailKey(email) {
+  const s = String(email || "").trim().toLowerCase();
+  return s.includes("@") ? s : "";
+}
+
+/**
+ * Indexes active booked/confirmed leads by normalized phone and email so one
+ * contact never stays in both the unbooked recovery drip and booked flow.
+ */
+function buildBookedContactIndex(leadsMap, nowMs) {
+  const phones = new Map();
+  const emails = new Map();
+  if (!leadsMap || typeof leadsMap !== "object") return { phones, emails };
+
+  const cutoffOldMs = (nowMs || Date.now()) - 7 * 86400000;
+  for (const [id, lead] of Object.entries(leadsMap)) {
+    if (!lead || typeof lead !== "object") continue;
+    if (lead.deletedAt || (lead.status !== "booked" && lead.status !== "confirmed")) continue;
+    const meetingMs = lead.utcISO ? Date.parse(lead.utcISO) : NaN;
+    if (Number.isFinite(meetingMs) && meetingMs < cutoffOldMs) continue;
+
+    const pKey = formatWhatsAppNumber(lead.phone, lead.timezone);
+    const eKey = normalizeEmailKey(lead.email);
+    if (pKey && !phones.has(pKey)) phones.set(pKey, id);
+    if (eKey && !emails.has(eKey)) emails.set(eKey, id);
+  }
+  return { phones, emails };
+}
+
+function findMatchingBookedLeadId(lead, bookedIndex) {
+  if (!lead || !bookedIndex) return "";
+  const pKey = formatWhatsAppNumber(lead.phone, lead.timezone);
+  if (pKey && bookedIndex.phones.has(pKey)) return bookedIndex.phones.get(pKey);
+  const eKey = normalizeEmailKey(lead.email);
+  if (eKey && bookedIndex.emails.has(eKey)) return bookedIndex.emails.get(eKey);
+  return "";
 }
 
 module.exports = {
   getConfig,
   formatWhatsAppNumber,
+  normalizeEmailKey,
   resolveMeetUrl,
   buildMessages,
   buildAdminBookingAlert,
@@ -335,5 +377,7 @@ module.exports = {
   sendEvolutionText,
   computePreSkippedReminders,
   pickDueBookingReminder,
-  pickDuePartialDrip
+  pickDuePartialDrip,
+  buildBookedContactIndex,
+  findMatchingBookedLeadId
 };

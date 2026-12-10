@@ -1410,6 +1410,66 @@ button {
   margin-top: 4px;
 }
 
+.comm-summary-line {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.comm-track-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.comm-track-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--ivory-card);
+  border: 1px solid var(--line);
+}
+
+.comm-step-name {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.comm-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.comm-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  font-size: 0.67rem;
+  font-weight: 700;
+  background: var(--ivory-2);
+  color: var(--ink-2);
+}
+
+.comm-badge.is-sent {
+  background: var(--accent);
+  color: var(--ink);
+}
+
+.comm-badge.is-skip {
+  background: transparent;
+  border: 1px dashed var(--line-strong);
+  color: var(--ink-2);
+}
+
 .ld-status-row {
   display: flex;
   flex-wrap: wrap;

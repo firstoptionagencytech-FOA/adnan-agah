@@ -1089,11 +1089,7 @@ initAnalytics();
     toStep2Btn.addEventListener("click", function () {
       if (validateStep1()) {
         setStep(2);
-        Promise.resolve(flushDraftSave()).then(function () {
-          if (draftState.leadId && draftState.draftToken) {
-            triggerWhatsAppAutomation("welcome", draftState.leadId, draftState.draftToken);
-          }
-        }).catch(function () {});
+        flushDraftSave();
         var compEl = document.getElementById("cCompany");
         if (compEl) compEl.focus();
       }
