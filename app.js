@@ -868,6 +868,7 @@ initAnalytics();
     ctaSource: "landing_cta",
     sentPopupOpen: false,
     sentStep2: false,
+    sentLead: false,
     sentStep3: false,
     sentSlotKey: "",
     sentBookingIds: {}
@@ -878,6 +879,7 @@ initAnalytics();
     funnelTracker.ctaSource = ctaSource || "landing_cta";
     funnelTracker.sentPopupOpen = false;
     funnelTracker.sentStep2 = false;
+    funnelTracker.sentLead = false;
     funnelTracker.sentStep3 = false;
     funnelTracker.sentSlotKey = "";
   }
@@ -900,6 +902,16 @@ initAnalytics();
     }
     if (stepNum === 2 && !funnelTracker.sentStep2) {
       funnelTracker.sentStep2 = true;
+      if (!funnelTracker.sentLead) {
+        funnelTracker.sentLead = true;
+        trackMetaPixel("track", "Lead", Object.assign({
+          content_name: "Consultation Contact Form",
+          content_category: "Brand Strategy Consultation",
+          currency: "USD",
+          value: 0,
+          cta_source: funnelTracker.ctaSource
+        }, utms), "lead_" + funnelTracker.attemptId);
+      }
       trackMetaPixel("trackCustom", "ConsultStep2", Object.assign({
         step: 2,
         step_name: "Brand Assessment",
@@ -1287,15 +1299,18 @@ initAnalytics();
         var utms = getUtmAttribution();
         var bookingRefShort = bookingRefId ? bookingRefId.slice(-8).toUpperCase() : "CONFIRMED";
         trackMetaPixel("track", "PageView", null, "pv_ty_" + bookingDedupeId);
-        trackMetaPixel("track", "Lead", Object.assign({
-          content_name: "30-Min Brand Consultation",
-          content_category: "Brand Strategy Consultation",
-          currency: "USD",
-          value: 0,
-          cta_source: funnelTracker.ctaSource,
-          booking_ref: bookingRefShort,
-          visitor_timezone: chosenSlot.visitorTimezone
-        }, utms), "lead_" + bookingDedupeId);
+        if (!funnelTracker.sentLead) {
+          funnelTracker.sentLead = true;
+          trackMetaPixel("track", "Lead", Object.assign({
+            content_name: "Consultation Contact Form",
+            content_category: "Brand Strategy Consultation",
+            currency: "USD",
+            value: 0,
+            cta_source: funnelTracker.ctaSource,
+            booking_ref: bookingRefShort,
+            visitor_timezone: chosenSlot.visitorTimezone
+          }, utms), "lead_" + bookingDedupeId);
+        }
         trackMetaPixel("track", "Schedule", Object.assign({
           content_name: "30-Min Brand Consultation",
           content_category: "Brand Strategy Consultation",
